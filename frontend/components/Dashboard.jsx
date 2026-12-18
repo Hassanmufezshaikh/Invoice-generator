@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, Building2, FilePlus2, Sparkles, CheckCircle2, X, ArrowRight } from "lucide-react";
+import { Check, Building2, FilePlus2, Sparkles, CheckCircle2, X, ArrowRight, BellRing } from "lucide-react";
 import { API_BASE, apiFetch } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { addDaysISO, daysFromToday, formatDate, formatMoney, isOutstanding, parseDate, todayISO } from "@/lib/format";
@@ -13,6 +13,7 @@ import { useStoredFlag } from "@/lib/storedFlag";
 import { invoiceKey, invoicePath, useInvoiceActions } from "@/lib/useInvoiceActions";
 import { burstConfetti } from "@/components/fx/confetti";
 import DueChip from "@/components/DueChip";
+import { reminderPlan } from "@/lib/reminders";
 import { dashboardStyles as s } from "@/assets/dummyStyles";
 
 const DAYS = 30;
@@ -91,7 +92,8 @@ export default function Dashboard() {
       const paidAt = [...(i.statusHistory || [])].reverse().find((h) => h.status === "paid")?.at || i.updatedAt;
       return paidAt && new Date(paidAt) >= monthStart;
     });
-    return { outstanding, late, thisWeek, paidThisMonth, owedBy: sumByCurrency(outstanding), paidBy: sumByCurrency(paidThisMonth) };
+    const chase = outstanding.filter((i) => reminderPlan(i).current);
+    return { outstanding, late, thisWeek, paidThisMonth, chase, owedBy: sumByCurrency(outstanding), paidBy: sumByCurrency(paidThisMonth) };
   }, [invoices]);
 
   const steps = [
@@ -138,7 +140,7 @@ export default function Dashboard() {
             {stats.late.length > 0 ? (
               <>
                 {" and "}
-                <Link href="/app/invoices" className="font-bold text-stamp-late-ink underline decoration-2 underline-offset-4">
+                <Link href="/app/get-paid" className="font-bold text-stamp-late-ink underline decoration-2 underline-offset-4">
                   {stats.late.length} {stats.late.length === 1 ? "is" : "are"} late
                 </Link>
               </>
@@ -156,6 +158,24 @@ export default function Dashboard() {
           </div>
         )}
       </section>
+
+      {/* Reminders due today */}
+      {!loading && stats.chase.length > 0 && (
+        <Link href="/app/get-paid" className={s.chaseCard}>
+          <span className={s.chaseIcon} aria-hidden="true">
+            <BellRing className="w-5 h-5" />
+          </span>
+          <span className="min-w-0">
+            <span className="block font-display font-bold text-xl">
+              Chase today ({stats.chase.length})
+            </span>
+            <span className="block text-ink-soft">
+              {stats.chase.length === 1 ? "1 client is" : `${stats.chase.length} clients are`} due a reminder. Send it on WhatsApp or email in one click.
+            </span>
+          </span>
+          <ArrowRight className="w-5 h-5 ml-auto shrink-0" aria-hidden="true" />
+        </Link>
+      )}
 
       {/* Welcome checklist */}
       {showChecklist && (

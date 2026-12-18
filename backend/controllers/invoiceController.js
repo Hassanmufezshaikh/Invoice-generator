@@ -11,6 +11,19 @@ import {
 const API_BASE = "http://localhost:4000";
 const MAX_ITEMS = 500;
 
+const CURRENCIES = ["USD", "EUR", "INR"];
+// Unknown or missing currencies become `fallback`.
+function cleanCurrency(value, fallback = "USD") {
+  const s = cleanString(value, "", 10).toUpperCase();
+  return CURRENCIES.includes(s) ? s : fallback;
+}
+
+// Reminder stages of the "Get paid" sequence (see frontend/lib/reminders.js),
+// plus "notice" for a sent demand notice.
+const REMINDER_STAGES = ["before", "due", "friendly", "firm", "final", "legal", "notice"];
+const REMINDER_CHANNELS = ["whatsapp", "email", "copy", "print"];
+const MAX_REMINDERS = 200;
+
 // Tax is a percentage: keep it a finite number between 0 and 100.
 function cleanTaxPercent(value, fallback = 0) {
   const n = Number(value);
@@ -118,6 +131,7 @@ function normalizeClient(clientValue) {
       email: "",
       address: "",
       phone: "",
+      taxId: "",
     };
   }
 
@@ -127,6 +141,8 @@ function normalizeClient(clientValue) {
       email: cleanString(clientValue.email, "", 254),
       address: cleanString(clientValue.address, "", 1000),
       phone: cleanString(clientValue.phone, "", 50),
+      // GSTIN or PAN, used on demand notices and the Samadhaan pack.
+      taxId: cleanString(clientValue.taxId, "", 64).toUpperCase(),
     };
   }
 
@@ -135,6 +151,7 @@ function normalizeClient(clientValue) {
     email: "",
     address: "",
     phone: "",
+    taxId: "",
   };
 }
 
@@ -223,7 +240,7 @@ export async function createInvoice(req, res) {
       subtotal: totals.subtotal,
       tax: totals.tax,
       total: totals.total,
-      currency: cleanString(body.currency, "", 10) || "USD",
+      currency: cleanCurrency(body.currency),
       status: cleanString(body.status, "", 20).toLowerCase() || "draft",
       taxPercent,
       logoDataUrl:
@@ -240,6 +257,7 @@ export async function createInvoice(req, res) {
     });
     // The server owns the history; anything the client sent is ignored.
     doc.statusHistory = [{ status: doc.status, at: new Date() }];
+    doc.reminderLog = [];
 
     let saved = null;
     let attempts = 0;
@@ -466,7 +484,10 @@ export async function updateInvoice(req, res) {
       subtotal: totals.subtotal,
       tax: totals.tax,
       total: totals.total,
-      currency: keepOr(body.currency, existing.currency, 10),
+      currency:
+        body.currency === undefined
+          ? existing.currency
+          : cleanCurrency(body.currency, existing.currency || "USD"),
       status: cleanString(body.status, "", 20).toLowerCase() || existing.status,
       taxPercent,
       logoDataUrl:
@@ -516,6 +537,49 @@ export async function updateInvoice(req, res) {
   }
 }
 
+// POST /api/invoices/:id/reminders  { stage, channel }
+// Records that the user sent a reminder. The log is written only here, so a
+// client can't rewrite it through create/update.
+export async function logReminder(req, res) {
+  try {
+    const userId = req.userId;
+    if (!userId) {
+      return res.status(401).json({ success: false, message: "Authentication required." });
+    }
+
+    const body = req.body || {};
+    const stage = cleanString(body.stage, "", 20).toLowerCase();
+    const channel = cleanString(body.channel, "", 20).toLowerCase();
+    if (!REMINDER_STAGES.includes(stage) || !REMINDER_CHANNELS.includes(channel)) {
+      return res.status(400).json({ success: false, message: "Unknown reminder stage or channel." });
+    }
+
+    const { id } = req.params;
+    const query = isObjectIdString(id)
+      ? { _id: id, owner: String(userId) }
+      : { invoiceNumber: String(id), owner: String(userId) };
+
+    const updated = await Invoice.findOneAndUpdate(
+      query,
+      {
+        $push: {
+          reminderLog: { $each: [{ stage, channel, at: new Date() }], $slice: -MAX_REMINDERS },
+        },
+      },
+      { new: true, runValidators: true }
+    );
+
+    if (!updated) {
+      return res.status(404).json({ success: false, message: "Invoice not found" });
+    }
+
+    return res.status(200).json({ success: true, data: updated });
+  } catch (err) {
+    console.error("logReminder error:", err);
+    return res.status(500).json({ success: false, message: "Server error" });
+  }
+}
+
 // GET /api/invoices/clients
 // The caller's past clients (latest details per client name), for autocomplete.
 export async function getClients(req, res) {
@@ -535,13 +599,14 @@ export async function getClients(req, res) {
           email: { $first: "$client.email" },
           address: { $first: "$client.address" },
           phone: { $first: "$client.phone" },
+          taxId: { $first: "$client.taxId" },
           invoiceCount: { $sum: 1 },
           lastInvoicedAt: { $first: "$updatedAt" },
         },
       },
       { $sort: { lastInvoicedAt: -1 } },
       { $limit: 200 },
-      { $project: { _id: 0, name: 1, email: 1, address: 1, phone: 1, invoiceCount: 1, lastInvoicedAt: 1 } },
+      { $project: { _id: 0, name: 1, email: 1, address: 1, phone: 1, taxId: 1, invoiceCount: 1, lastInvoicedAt: 1 } },
     ]);
 
     return res.status(200).json({ success: true, data: clients });

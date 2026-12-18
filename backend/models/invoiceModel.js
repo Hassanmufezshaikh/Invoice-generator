@@ -58,6 +58,7 @@ const invoiceSchema = new mongoose.Schema({
       email: { type: String, default: "" },
       address: { type: String, default: "" },
       phone: { type: String, default: "" },
+      taxId: { type: String, default: "" }, // GSTIN or PAN
     },
 
     items: {
@@ -65,7 +66,7 @@ const invoiceSchema = new mongoose.Schema({
         default: [],
     },
 
-    currency: { type: String, default: "USD" },
+    currency: { type: String, default: "USD" }, // USD | EUR | INR, enforced by the controller
     status: { type: String, enum: ["draft", "unpaid", "paid", "overdue"], default: "draft" },
 
     // Every status the invoice has had, oldest first. Written by the server only.
@@ -74,6 +75,26 @@ const invoiceSchema = new mongoose.Schema({
         new mongoose.Schema(
           {
             status: { type: String, enum: ["draft", "unpaid", "paid", "overdue"], required: true },
+            at: { type: Date, required: true },
+          },
+          { _id: false }
+        ),
+      ],
+      default: [],
+    },
+
+    // Reminders the user sent from the "Get paid" panel, oldest first.
+    // Written by POST /api/invoices/:id/reminders only.
+    reminderLog: {
+      type: [
+        new mongoose.Schema(
+          {
+            stage: {
+              type: String,
+              enum: ["before", "due", "friendly", "firm", "final", "legal", "notice"],
+              required: true,
+            },
+            channel: { type: String, enum: ["whatsapp", "email", "copy", "print"], required: true },
             at: { type: Date, required: true },
           },
           { _id: false }

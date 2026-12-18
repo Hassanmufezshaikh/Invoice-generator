@@ -1,7 +1,7 @@
 import express from 'express';
 
 import { requireAuth } from '../middleware/requireAuth.js';
-import { createInvoice, deleteInvoice, getClients, getInvoiceById, getInvoices, updateInvoice } from '../controllers/invoiceController.js';
+import { createInvoice, deleteInvoice, getClients, getInvoiceById, getInvoices, logReminder, updateInvoice } from '../controllers/invoiceController.js';
 
 const invoiceRouter = express.Router();
 
@@ -13,6 +13,7 @@ invoiceRouter.get("/clients", getClients);
 invoiceRouter.get("/:id", getInvoiceById);
 invoiceRouter.post("/", createInvoice);
 invoiceRouter.put("/:id", updateInvoice);
+invoiceRouter.post("/:id/reminders", logReminder);
 invoiceRouter.delete("/:id", deleteInvoice);
 
 export default invoiceRouter;
