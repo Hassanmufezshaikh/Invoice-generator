@@ -10,7 +10,7 @@ import { addDaysISO, daysFromToday, formatDate, formatMoney, isOutstanding, pars
 import { normalizeClient, useBusinessProfile } from "@/lib/invoice";
 import { useSpringNumber } from "@/lib/motion";
 import { useStoredFlag } from "@/lib/storedFlag";
-import { invoiceKey, useInvoiceActions } from "@/lib/useInvoiceActions";
+import { invoiceKey, invoicePath, useInvoiceActions } from "@/lib/useInvoiceActions";
 import { burstConfetti } from "@/components/fx/confetti";
 import DueChip from "@/components/DueChip";
 import { dashboardStyles as s } from "@/assets/dummyStyles";
@@ -215,7 +215,7 @@ export default function Dashboard() {
             </div>
             <Legend />
           </div>
-          <Timeline invoices={stats.outstanding} onOpen={(inv) => router.push(`/app/invoices/${encodeURIComponent(inv.invoiceNumber || inv._id)}`)} />
+          <Timeline invoices={stats.outstanding} onOpen={(inv) => router.push(invoicePath(inv))} />
         </section>
       )}
 
@@ -233,7 +233,7 @@ export default function Dashboard() {
               const c = normalizeClient(inv.client);
               return (
                 <li key={invoiceKey(inv)} className={s.recentRow}>
-                  <Link href={`/app/invoices/${encodeURIComponent(inv.invoiceNumber || inv._id)}`} className="min-w-0 flex-1 rounded-lg">
+                  <Link href={invoicePath(inv)} className="min-w-0 flex-1 rounded-lg">
                     <span className="block font-bold truncate">{c.name || "No client name"}</span>
                     <span className="block text-sm text-ink-soft tabular">{inv.invoiceNumber}</span>
                   </Link>

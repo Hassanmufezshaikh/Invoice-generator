@@ -10,10 +10,15 @@ import { celebrateFirstPaid } from "@/components/fx/confetti";
 // so the feedback is the same everywhere: a toast with Undo, the optional
 // sound, and confetti for the very first paid invoice.
 //
-// Invoices are addressed by `key` (the _id, falling back to the number).
-// `onChange()` runs after the server has the change, to refetch lists.
+// `invoiceKey` identifies an invoice in lists and API calls (the _id, falling
+// back to the number). `invoicePath` builds its page URL, which always uses the
+// invoice number. `onChange()` runs after the server has the change.
 export function invoiceKey(inv) {
   return inv?._id || inv?.invoiceNumber || inv?.id;
+}
+
+export function invoicePath(inv, suffix = "") {
+  return `/app/invoices/${encodeURIComponent(inv?.invoiceNumber || inv?._id || inv?.id)}${suffix}`;
 }
 
 async function putStatus(inv, status) {
@@ -26,13 +31,15 @@ async function putStatus(inv, status) {
   return (await res.json().catch(() => null))?.data ?? null;
 }
 
-// Optimistic: `apply(status)` updates the screen at once; it's rolled back on failure.
-async function changeStatus(ctx, inv, status, { apply, point, undoable = true } = {}) {
+// Optimistic: `apply(status)` updates the screen at once; it's rolled back on
+// failure. `saved(invoice)` receives the server's copy (with its new history).
+async function changeStatus(ctx, inv, status, { apply, saved, point, undoable = true } = {}) {
   const { toast, changed } = ctx;
   const previous = inv.status;
   apply?.(status);
   try {
-    await putStatus(inv, status);
+    const updated = await putStatus(inv, status);
+    if (updated) saved?.(updated);
   } catch {
     apply?.(previous);
     toast({ message: `${inv.invoiceNumber || "The invoice"} didn't change. Check your connection and try again.`, tone: "error" });
@@ -48,7 +55,7 @@ async function changeStatus(ctx, inv, status, { apply, point, undoable = true } 
     toast({
       message: status === "paid" ? `${inv.invoiceNumber} marked paid. Nice!` : `${inv.invoiceNumber} marked ${status}.`,
       tone: "success",
-      action: { label: "Undo", onClick: () => changeStatus(ctx, { ...inv, status }, previous, { apply, undoable: false }) },
+      action: { label: "Undo", onClick: () => changeStatus(ctx, { ...inv, status }, previous, { apply, saved, point, undoable: false }) },
     });
   }
   changed();

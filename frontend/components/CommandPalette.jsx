@@ -16,7 +16,7 @@ import {
 import { API_BASE, apiFetch } from "@/lib/api";
 import { setNavState } from "@/lib/navState";
 import { dueInfo, formatMoney, isOutstanding } from "@/lib/format";
-import { useInvoiceActions } from "@/lib/useInvoiceActions";
+import { invoicePath, useInvoiceActions } from "@/lib/useInvoiceActions";
 
 // Ctrl/⌘ + K anywhere in the app: jump to pages, invoices and clients, start
 // a new invoice (blank, with AI, or for a past client) or mark an invoice paid.
@@ -113,7 +113,7 @@ export default function CommandPalette({ open, onOpenChange }) {
           label: `${inv.invoiceNumber}${inv.client?.name ? ` for ${inv.client.name}` : ""}`,
           hint: `${formatMoney(inv.total, inv.currency)} · ${due.label}`,
           Icon: FileText,
-          run: () => go(`/app/invoices/${encodeURIComponent(inv.invoiceNumber || inv._id)}`),
+          run: () => go(invoicePath(inv)),
         };
         const pay = isOutstanding(inv)
           ? [

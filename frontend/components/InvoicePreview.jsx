@@ -8,9 +8,8 @@ import { API_BASE, apiFetch } from "@/lib/api";
 import { getNavState, setNavState } from "@/lib/navState";
 import { addDaysISO, daysFromToday, dueInfo, formatDate, formatMoney, todayISO } from "@/lib/format";
 import { computeTotals, normalizeClient, paperData, useBusinessProfile } from "@/lib/invoice";
-import { play } from "@/lib/sound";
 import { useToast } from "@/components/fx/Toaster";
-import { celebrateFirstPaid } from "@/components/fx/confetti";
+import { invoicePath, useInvoiceActions } from "@/lib/useInvoiceActions";
 import InvoicePaper from "@/components/paper/InvoicePaper";
 import { invoicePreviewStyles as s } from "@/assets/dummyStyles";
 
@@ -61,6 +60,7 @@ export default function InvoicePreview() {
   const { id } = useParams() || {};
   const router = useRouter();
   const toast = useToast();
+  const { setStatus } = useInvoiceActions();
   const { profile } = useBusinessProfile();
 
   const [invoice, setInvoice] = useState(null);
@@ -132,39 +132,19 @@ export default function InvoicePreview() {
 
   const saved = Boolean(invoice?._id) && !fromEditor;
 
-  async function changeStatus(status, { undoable = true } = {}) {
+  async function changeStatus(status) {
     if (!invoice?._id || busy) return;
-    const previous = invoice.status;
     setBusy(true);
-    try {
-      const res = await apiFetch(`${API_BASE}/api/invoices/${encodeURIComponent(invoice._id)}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status }),
-      });
-      if (!res.ok) throw new Error();
-      const updated = (await res.json().catch(() => null))?.data;
-      setInvoice((inv) => ({ ...inv, ...(updated || { status }) }));
-      if (status === "paid" || status === "overdue") {
-        setStampKey((k) => k + 1);
-        play(status === "paid" ? "pop" : "thud");
-      }
-      if (status === "paid") {
-        const r = paperRef.current?.getBoundingClientRect();
-        celebrateFirstPaid(r ? { x: r.left + r.width * 0.75, y: r.bottom - 120 } : undefined);
-      }
-      if (undoable) {
-        toast({
-          message: status === "paid" ? `${invoice.invoiceNumber} marked paid. Nice!` : `${invoice.invoiceNumber} marked ${status}.`,
-          tone: "success",
-          action: { label: "Undo", onClick: () => changeStatus(previous, { undoable: false }) },
-        });
-      }
-    } catch {
-      toast({ message: "The status didn't change. Check your connection and try again.", tone: "error" });
-    } finally {
-      setBusy(false);
-    }
+    const r = paperRef.current?.getBoundingClientRect();
+    await setStatus(invoice, status, {
+      apply: (st) => {
+        setInvoice((inv) => ({ ...inv, status: st }));
+        if (st === "paid" || st === "overdue") setStampKey((k) => k + 1);
+      },
+      saved: (updated) => setInvoice((inv) => ({ ...inv, ...updated })),
+      point: r ? { x: r.left + r.width * 0.75, y: r.bottom - 120 } : undefined,
+    });
+    setBusy(false);
   }
 
   function billAgain() {
@@ -192,7 +172,7 @@ export default function InvoicePreview() {
 
   function goToEdit() {
     setNavState(invoice.invoiceNumber || invoice._id || invoice.id, invoice);
-    router.push(`/app/invoices/${encodeURIComponent(invoice.invoiceNumber || invoice._id || invoice.id)}/edit`);
+    router.push(invoicePath(invoice, "/edit"));
   }
 
   if (state === "loading") {

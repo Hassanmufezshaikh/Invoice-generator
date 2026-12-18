@@ -486,14 +486,18 @@ export async function updateInvoice(req, res) {
       notes: keepOr(firstDefined(body.notes, body.aiSource), existing.notes, 5000),
     };
 
-    const statusChanged = update.status !== existing.status;
-    const updated = await Invoice.findByIdAndUpdate(
-      existing._id,
-      statusChanged
-        ? { $set: update, $push: { statusHistory: { status: update.status, at: new Date() } } }
-        : { $set: update },
-      { new: true, runValidators: true }
+    // Push a history entry only if the stored status really changes. The
+    // `$ne` filter makes that check and the write one atomic step, so two
+    // requests at once can't both record the same change.
+    const opts = { new: true, runValidators: true };
+    let updated = await Invoice.findOneAndUpdate(
+      { _id: existing._id, status: { $ne: update.status } },
+      { $set: update, $push: { statusHistory: { status: update.status, at: new Date() } } },
+      opts
     );
+    if (!updated) {
+      updated = await Invoice.findByIdAndUpdate(existing._id, { $set: update }, opts);
+    }
 
     return res.status(200).json({
       success: true,
@@ -542,8 +546,8 @@ export async function getClients(req, res) {
 
     return res.status(200).json({ success: true, data: clients });
   } catch (err) {
-    console.error("GETCLIENTS ERROR:", err);
-    return res.status(500).json({ success: false, message: "Server Error" });
+    console.error("getClients error:", err);
+    return res.status(500).json({ success: false, message: "Server error" });
   }
 }
 

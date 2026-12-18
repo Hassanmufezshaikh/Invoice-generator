@@ -11,7 +11,8 @@ import { API_BASE, apiFetch } from "@/lib/api";
 import { setNavState } from "@/lib/navState";
 import { addDaysISO, daysFromToday, formatDate, formatMoney, isOutstanding, todayISO } from "@/lib/format";
 import { aiFieldsFrom, normalizeClient } from "@/lib/invoice";
-import { invoiceKey, useInvoiceActions } from "@/lib/useInvoiceActions";
+import { invoiceKey, invoicePath, useInvoiceActions } from "@/lib/useInvoiceActions";
+import { setStoredFlag } from "@/lib/storedFlag";
 import { useToast } from "@/components/fx/Toaster";
 
 const FILTERS = [
@@ -211,7 +212,7 @@ function InvoicesInner() {
     router.push("/app/create-invoice");
   }
 
-  const href = (inv) => `/app/invoices/${encodeURIComponent(inv.invoiceNumber || inv._id)}`;
+  const href = (inv) => invoicePath(inv);
 
   // AI: generate -> save -> open the editor with the AI-filled fields highlighted.
   async function handleGenerateFromAI(rawText) {
@@ -240,11 +241,7 @@ function InvoicesInner() {
     if (!createRes.ok) throw new Error(`Couldn't save the AI invoice: ${createJson?.message || `error ${createRes.status}`}`);
 
     const saved = createJson?.data || {};
-    try {
-      localStorage.setItem("pti_tried_ai", "true"); // ticks the welcome checklist
-    } catch {
-      /* ignore */
-    }
+    setStoredFlag("pti_tried_ai", true); // ticks the welcome checklist
     const key = saved.invoiceNumber || saved._id;
     setNavState(key, { ...saved, _ai: { fields: aiFieldsFrom(aiInvoice), source: rawText } });
     setAiOpen(false);
@@ -409,7 +406,7 @@ function InvoicesInner() {
                         <Link role="menuitem" href={href(inv)} className={s.menuItem}>
                           <Eye className="w-4 h-4" aria-hidden="true" /> Open
                         </Link>
-                        <Link role="menuitem" href={`/app/invoices/${encodeURIComponent(inv.invoiceNumber || inv._id)}/edit`} className={s.menuItem}>
+                        <Link role="menuitem" href={invoicePath(inv, "/edit")} className={s.menuItem}>
                           <Pencil className="w-4 h-4" aria-hidden="true" /> Edit
                         </Link>
                         <button role="menuitem" type="button" onClick={() => billAgain(inv)} className={s.menuItem}>

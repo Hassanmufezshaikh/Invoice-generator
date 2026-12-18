@@ -23,17 +23,21 @@ function subscribe(fn) {
   };
 }
 
+// Set a flag from outside a component; readers update at once.
+export function setStoredFlag(key, value) {
+  try {
+    localStorage.setItem(key, value ? "true" : "false");
+  } catch {
+    /* ignore */
+  }
+  listeners.forEach((fn) => fn());
+}
+
 export function useStoredFlag(key) {
   const value = useSyncExternalStore(subscribe, () => read(key), () => false);
   const setValue = useCallback(
     (next) => {
-      const v = typeof next === "function" ? next(read(key)) : next;
-      try {
-        localStorage.setItem(key, v ? "true" : "false");
-      } catch {
-        /* ignore */
-      }
-      listeners.forEach((fn) => fn());
+      setStoredFlag(key, typeof next === "function" ? next(read(key)) : next);
     },
     [key]
   );

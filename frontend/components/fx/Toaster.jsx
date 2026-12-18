@@ -70,10 +70,12 @@ export function ToastProvider({ children }) {
   const [toasts, setToasts] = useState([]);
   const handlers = useRef(new Map());
   const nextId = useRef(1);
+  const order = useRef([]); // ids on screen, oldest first
 
   const close = useCallback((id, reason) => {
     const onClose = handlers.current.get(id);
     handlers.current.delete(id);
+    order.current = order.current.filter((x) => x !== id);
     setToasts((list) => list.filter((t) => t.id !== id));
     if (onClose) onClose(reason);
   }, []);
@@ -88,10 +90,14 @@ export function ToastProvider({ children }) {
       action: opts.action || null,
       duration: opts.duration ?? (opts.action ? 6000 : opts.tone === "error" ? 7000 : 4000),
     };
+    // At most four on screen. A toast pushed off the stack still closes
+    // properly, so its onClose runs (an undoable delete then goes through).
+    while (order.current.length >= 4) close(order.current[0], "evicted");
     if (opts.onClose) handlers.current.set(id, opts.onClose);
-    setToasts((list) => [...list.slice(-3), t]);
+    order.current = [...order.current, id];
+    setToasts((list) => [...list, t]);
     return id;
-  }, []);
+  }, [close]);
 
   return (
     <ToastContext.Provider value={toast}>
