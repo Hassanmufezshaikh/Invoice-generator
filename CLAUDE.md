@@ -35,6 +35,7 @@ Things that span files and bite:
 
 - [docs/architecture.md](docs/architecture.md): request and auth flow, cross-cutting conventions, migration leftovers
 - [docs/backend.md](docs/backend.md): endpoints, controller pattern, known backend bugs
+- [docs/security.md](docs/security.md): protections in place (auth, rate limits, input cleaning, uploads, headers) and known gaps. Read before touching auth, queries or uploads
 - [docs/frontend.md](docs/frontend.md): route → component map, repeated client patterns, styling via `assets/dummyStyles.js`
 - [docs/data-model.md](docs/data-model.md): schemas, profile → invoice field mapping, every place a field appears
 - [docs/ai-generation.md](docs/ai-generation.md): Gemini flow (login required), current model list, how the AI invoice is saved

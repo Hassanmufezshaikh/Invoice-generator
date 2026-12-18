@@ -8,7 +8,8 @@ Express 5, ESM (`"type": "module"`, so imports need the `.js` extension), Mongoo
 |---|---|
 | `server.js` | middleware (CORS, JSON 20 MB limit), route mounting, `/uploads` static, `connectDB()` |
 | `config/db.js` | Mongoose connect. **Calls `process.exit(1)` on failure** |
-| `middleware/requireAuth.js` | JWT check → `req.userId`, `req.userEmail`. Also exports `JWT_SECRET` |
+| `middleware/requireAuth.js` | JWT check (HS256 only) → `req.userId`, `req.userEmail`. Exits at startup if `JWT_SECRET` is unset |
+| `middleware/security.js` | rate limiters and input helpers: `cleanString`, `queryString`, `escapeRegex`, `safeImageUrl`. See [security.md](security.md) |
 | `routes/` | one router per resource. Auth is applied with `router.use(requireAuth)` |
 | `controllers/` | handlers. Each one checks `req.userId` again and wraps everything in try/catch |
 | `models/` | `User`, `Invoice`, `BusinessProfile`; see [data-model.md](data-model.md) |
@@ -24,7 +25,7 @@ The AI route keeps its logic inside `routes/aiInvoiceRouter.js` instead of a con
 | `POST /api/auth/login` | – | `{email, password}` → `{token, user}` |
 | `GET /api/auth/me` | ✔ | `{user}` |
 | `GET /api/invoices` | ✔ | query `status`, `invoiceNumber`, `search` (regex over client name/email, fromEmail, invoiceNumber). Newest first |
-| `GET /api/invoices/:id` | ✔ | `:id` = ObjectId **or** invoiceNumber. 403 if not the owner |
+| `GET /api/invoices/:id` | ✔ | `:id` = ObjectId **or** invoiceNumber. 404 if missing **or** not the owner |
 | `POST /api/invoices` | ✔ | JSON. Needs at least one item with a description. 409 on a duplicate `invoiceNumber`. Generates `INV-<6 ts>-<6 rand>` if none is given |
 | `PUT /api/invoices/:id` | ✔ | partial update. Fields left out keep their stored values |
 | `DELETE /api/invoices/:id` | ✔ | |
@@ -38,9 +39,9 @@ The AI route keeps its logic inside `routes/aiInvoiceRouter.js` instead of a con
 Follow the pattern in `controllers/invoiceController.js`:
 
 - Check `req.userId` (return 401 if missing), then scope every query by `owner: userId`.
-- Coerce and clean the body yourself. There is no validation library besides `validator` for emails. Helpers such as `sanitizeItems`, `normalizeClient`, `computeTotals` and `parseItemField` live in the invoice controller; reuse them rather than writing new ones.
+- Coerce and clean the body yourself with the helpers in `middleware/security.js` (`cleanString` for text, `safeImageUrl` for image fields, `queryString` + `escapeRegex` for query params). Never pass a raw body or query value into a Mongo filter. Helpers such as `sanitizeItems`, `normalizeClient`, `computeTotals` and `parseItemField` live in the invoice controller; reuse them rather than writing new ones.
 - On update, use `body.x ?? existing.x`, then `findByIdAndUpdate(id, { $set: update }, { new: true, runValidators: true })`.
-- On error, log with `console.error("<fn> error:", err)` and return 500 `{ success: false, message: "Server error" }`.
+- On error, log with `console.error("<fn> error:", err)` and return 500 `{ success: false, message: "Server error" }`. Never put `err.message` in a response.
 - File uploads become absolute URLs (`http://localhost:4000/uploads/<file>`), stored as plain strings.
 
 ## Known issues
@@ -48,5 +49,3 @@ Follow the pattern in `controllers/invoiceController.js`:
 - `notes` is written by the invoice controller but is not in `invoiceSchema`, so Mongoose strict mode drops it silently.
 - `invoiceNumber` is indexed but not `unique`. Uniqueness is only checked in code, and the duplicate-key retry loop in `createInvoice` never fires.
 - `businessProfileModel` defaults `logoUrl` / `stampUrl` to the **string** `"null"`.
-- `updateBusinessProfile`'s 404 response has `success: false.valueOf`, a typo.
-- `JWT_SECRET` falls back to an insecure constant when it is not set.

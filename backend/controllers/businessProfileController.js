@@ -1,6 +1,13 @@
+import mongoose from "mongoose";
 import BusinessProfile from "../models/businessProfileModel.js";
+import { cleanString, safeImageUrl } from "../middleware/security.js";
 
 const API_BASE = 'http://localhost:4000';
+
+function cleanTaxPercent(value) {
+  const n = Number(value);
+  return Number.isFinite(n) ? Math.min(Math.max(n, 0), 100) : 0;
+}
 
 // file to url
 
@@ -36,18 +43,18 @@ export async function createBusinessProfile(req,res) {
 
             const profile = new BusinessProfile({
       owner: userId,
-      businessName: body.businessName || "ABC Solutions",
-      email: body.email || "",
-      address: body.address || "",
-      phone: body.phone || "",
-      taxId: body.taxId || body.gst || "", // Support legacy GST field
-      logoUrl: fileUrls.logoUrl || body.logoUrl || null,
-      stampUrl: fileUrls.stampUrl || body.stampUrl || null,
-      signatureUrl: fileUrls.signatureUrl || body.signatureUrl || null,
-      signatureOwnerName: body.signatureOwnerName || "",
-      signatureOwnerTitle: body.signatureOwnerTitle || "",
+      businessName: cleanString(body.businessName, "", 200) || "ABC Solutions",
+      email: cleanString(body.email, "", 254),
+      address: cleanString(body.address, "", 1000),
+      phone: cleanString(body.phone, "", 50),
+      taxId: cleanString(body.taxId || body.gst, "", 64), // Support legacy GST field
+      logoUrl: fileUrls.logoUrl || safeImageUrl(body.logoUrl) || null,
+      stampUrl: fileUrls.stampUrl || safeImageUrl(body.stampUrl) || null,
+      signatureUrl: fileUrls.signatureUrl || safeImageUrl(body.signatureUrl) || null,
+      signatureOwnerName: cleanString(body.signatureOwnerName, "", 200),
+      signatureOwnerTitle: cleanString(body.signatureOwnerTitle, "", 200),
       defaultTaxPercent:
-        body.defaultTaxPercent !== undefined ? Number(body.defaultTaxPercent) : 0,
+        body.defaultTaxPercent !== undefined ? cleanTaxPercent(body.defaultTaxPercent) : 0,
     });
 
     const saved = await profile.save();
@@ -84,40 +91,38 @@ export async function updateBusinessProfile(req,res){
      const body = req.body || {};
      const fileUrls = uploadedFilesToUrls(req);
 
-      const existing = await BusinessProfile.findById(id);
+      // Owner-scoped lookup: someone else's profile is indistinguishable from
+      // a missing one, and a malformed id is a 404 rather than a 500.
+      const existing = mongoose.isValidObjectId(id)
+        ? await BusinessProfile.findOne({ _id: id, owner: String(userId) })
+        : null;
       if(!existing) return res.status(404).json({
-        success:false.valueOf,
+        success:false,
         message: "Business profile not found"
       })
 
-      if(existing.owner.toString() !== userId){
-         return res.status(403).json({
-            success:false,
-            message: "Forbidden: Not your profile."
-         })
-      }
       const update = {};
-      if (body.businessName !== undefined) update.businessName = body.businessName;
-    if (body.email !== undefined) update.email = body.email;
-    if (body.address !== undefined) update.address = body.address;
-    if (body.phone !== undefined) update.phone = body.phone;
-    if (body.taxId !== undefined) update.taxId = body.taxId;
-    else if (body.gst !== undefined) update.taxId = body.gst; // Support legacy GST field
+      if (body.businessName !== undefined) update.businessName = cleanString(body.businessName, existing.businessName, 200) || existing.businessName;
+    if (body.email !== undefined) update.email = cleanString(body.email, "", 254);
+    if (body.address !== undefined) update.address = cleanString(body.address, "", 1000);
+    if (body.phone !== undefined) update.phone = cleanString(body.phone, "", 50);
+    if (body.taxId !== undefined) update.taxId = cleanString(body.taxId, "", 64);
+    else if (body.gst !== undefined) update.taxId = cleanString(body.gst, "", 64); // Support legacy GST field
 
     if (fileUrls.logoUrl) update.logoUrl = fileUrls.logoUrl;
-    else if (body.logoUrl !== undefined) update.logoUrl = body.logoUrl;
+    else if (body.logoUrl !== undefined) update.logoUrl = safeImageUrl(body.logoUrl);
 
     if (fileUrls.stampUrl) update.stampUrl = fileUrls.stampUrl;
-    else if (body.stampUrl !== undefined) update.stampUrl = body.stampUrl;
+    else if (body.stampUrl !== undefined) update.stampUrl = safeImageUrl(body.stampUrl);
 
     if (fileUrls.signatureUrl) update.signatureUrl = fileUrls.signatureUrl;
-    else if (body.signatureUrl !== undefined) update.signatureUrl = body.signatureUrl;
+    else if (body.signatureUrl !== undefined) update.signatureUrl = safeImageUrl(body.signatureUrl);
 
-    if (body.signatureOwnerName !== undefined) update.signatureOwnerName = body.signatureOwnerName;
-    if (body.signatureOwnerTitle !== undefined) update.signatureOwnerTitle = body.signatureOwnerTitle;
-    if (body.defaultTaxPercent !== undefined) update.defaultTaxPercent = Number(body.defaultTaxPercent);
+    if (body.signatureOwnerName !== undefined) update.signatureOwnerName = cleanString(body.signatureOwnerName, "", 200);
+    if (body.signatureOwnerTitle !== undefined) update.signatureOwnerTitle = cleanString(body.signatureOwnerTitle, "", 200);
+    if (body.defaultTaxPercent !== undefined) update.defaultTaxPercent = cleanTaxPercent(body.defaultTaxPercent);
 
-    const updated = await BusinessProfile.findByIdAndUpdate(id,update,{
+    const updated = await BusinessProfile.findByIdAndUpdate(existing._id,{ $set: update },{
    new: true,
    runValidators:true
     });
