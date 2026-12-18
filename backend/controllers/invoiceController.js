@@ -238,6 +238,8 @@ export async function createInvoice(req, res) {
       signatureTitle: cleanString(body.signatureTitle, "", 200),
       notes: cleanString(body.notes || body.aiSource, "", 5000),
     });
+    // The server owns the history; anything the client sent is ignored.
+    doc.statusHistory = [{ status: doc.status, at: new Date() }];
 
     let saved = null;
     let attempts = 0;
@@ -484,11 +486,18 @@ export async function updateInvoice(req, res) {
       notes: keepOr(firstDefined(body.notes, body.aiSource), existing.notes, 5000),
     };
 
-    const updated = await Invoice.findByIdAndUpdate(
-      existing._id,
-      { $set: update },
-      { new: true, runValidators: true }
+    // Push a history entry only if the stored status really changes. The
+    // `$ne` filter makes that check and the write one atomic step, so two
+    // requests at once can't both record the same change.
+    const opts = { new: true, runValidators: true };
+    let updated = await Invoice.findOneAndUpdate(
+      { _id: existing._id, status: { $ne: update.status } },
+      { $set: update, $push: { statusHistory: { status: update.status, at: new Date() } } },
+      opts
     );
+    if (!updated) {
+      updated = await Invoice.findByIdAndUpdate(existing._id, { $set: update }, opts);
+    }
 
     return res.status(200).json({
       success: true,
@@ -504,6 +513,41 @@ export async function updateInvoice(req, res) {
       success: false,
       message: "Server error",
     });
+  }
+}
+
+// GET /api/invoices/clients
+// The caller's past clients (latest details per client name), for autocomplete.
+export async function getClients(req, res) {
+  try {
+    const userId = req.userId;
+    if (!userId) {
+      return res.status(401).json({ success: false, message: "Authentication required." });
+    }
+
+    const clients = await Invoice.aggregate([
+      { $match: { owner: String(userId), "client.name": { $type: "string", $ne: "" } } },
+      { $sort: { updatedAt: -1 } },
+      {
+        $group: {
+          _id: { $toLower: "$client.name" },
+          name: { $first: "$client.name" },
+          email: { $first: "$client.email" },
+          address: { $first: "$client.address" },
+          phone: { $first: "$client.phone" },
+          invoiceCount: { $sum: 1 },
+          lastInvoicedAt: { $first: "$updatedAt" },
+        },
+      },
+      { $sort: { lastInvoicedAt: -1 } },
+      { $limit: 200 },
+      { $project: { _id: 0, name: 1, email: 1, address: 1, phone: 1, invoiceCount: 1, lastInvoicedAt: 1 } },
+    ]);
+
+    return res.status(200).json({ success: true, data: clients });
+  } catch (err) {
+    console.error("getClients error:", err);
+    return res.status(500).json({ success: false, message: "Server error" });
   }
 }
 

@@ -1,1664 +1,786 @@
 "use client";
 
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useParams } from "next/navigation";
-import { useAuth } from "@/context/AuthContext";
-import { apiFetch } from "@/lib/apiFetch";
-import StatusBadge from "@/components/StatusBadge";
+import { Eye, Save, Plus, Minus, Trash2, GripVertical, Upload, ImageOff, Sparkles, ChevronDown } from "lucide-react";
+import { API_BASE, apiFetch } from "@/lib/api";
 import { getNavState, setNavState } from "@/lib/navState";
+import { resolveImageUrl } from "@/lib/images";
+import { formatMoney, todayISO, addDaysISO } from "@/lib/format";
 import {
-  createInvoiceStyles,
-  createInvoiceIconColors,
-  createInvoiceCustomStyles,
-} from "@/assets/dummyStyles";
+  computeTotals,
+  DECIMAL_INPUT,
+  toNumericItems,
+  toNumericTax,
+  uid,
+  normalizeClient,
+  normalizeProfile,
+  paperData,
+} from "@/lib/invoice";
+import { play } from "@/lib/sound";
+import { useToast } from "@/components/fx/Toaster";
+import InvoicePaper from "@/components/paper/InvoicePaper";
+import ClientNameInput from "@/components/ClientNameInput";
+import { createInvoiceStyles as s } from "@/assets/dummyStyles";
 
-/* ---------- API BASE ---------- */
-const API_BASE = "http://localhost:4000";
-
-/* ---------- storage helpers (unchanged) ---------- */
-/* ----------------- frontend-only: normalize image URLs ----------------- */
-function resolveImageUrl(url) {
-  if (!url) return null;
-  const s = String(url).trim();
-
-  // keep data/blobs as-is
-  if (s.startsWith("data:") || s.startsWith("blob:")) return s;
-
-  // absolute http(s)
-  if (/^https?:\/\//i.test(s)) {
-    try {
-      const parsed = new URL(s);
-      if (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1") {
-        // rewrite localhost -> API_BASE (preserve path/search/hash)
-        const path =
-          parsed.pathname + (parsed.search || "") + (parsed.hash || "");
-        return `${API_BASE.replace(/\/+$/, "")}${path}`;
-      }
-      return parsed.href;
-    } catch {
-      // fall through to relative handling
-    }
-  }
-
-  // relative paths like "/uploads/..." or "uploads/..." -> prefix with API_BASE
-  return `${API_BASE.replace(/\/+$/, "")}/${s.replace(/^\/+/, "")}`;
-}
-
-function readJSON(key, fallback = null) {
-  try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return fallback;
-    return JSON.parse(raw);
-  } catch {
-    return fallback;
-  }
-}
-function writeJSON(key, val) {
-  try {
-    localStorage.setItem(key, JSON.stringify(val));
-  } catch (error) {
-    console.warn("Failed to write localStorage:", error);
-  }
-}
-
-/* ---------- local invoices helpers (fallback) ---------- */
+/* ---------- local fallback storage (used when the server can't be reached) ---------- */
 function getStoredInvoices() {
-  return readJSON("invoices_v1", []) || [];
+  try {
+    return JSON.parse(localStorage.getItem("invoices_v1") || "[]") || [];
+  } catch {
+    return [];
+  }
 }
 function saveStoredInvoices(arr) {
-  writeJSON("invoices_v1", arr);
-}
-
-/* ---------- util ---------- */
-function uid() {
   try {
-    if (typeof crypto !== "undefined" && crypto.randomUUID) {
-      return crypto.randomUUID();
-    }
-  } catch (error) {
-    console.warn("Failed to generate uuid:", error);
-  }
-  return Math.random().toString(36).slice(2, 9);
-}
-function currencyFmt(amount = 0, currency = "USD") {
-  try {
-    if (currency === "USD") {
-      return new Intl.NumberFormat("en-US", {
-        style: "currency",
-        currency: "USD",
-      }).format(amount);
-    }
-    if (currency === "EUR") {
-      return new Intl.NumberFormat("en-US", {
-        style: "currency",
-        currency: "EUR",
-      }).format(amount);
-    }
-    return new Intl.NumberFormat("en-US", {
-      style: "currency",
-      currency,
-    }).format(amount);
+    localStorage.setItem("invoices_v1", JSON.stringify(arr));
   } catch {
-    return `${currency} ${amount}`;
+    /* ignore */
   }
 }
-function computeTotals(items = [], taxPercent = 0) {
-  const safe = Array.isArray(items) ? items.filter(Boolean) : [];
-  const subtotal = safe.reduce(
-    (s, it) => s + Number(it.qty || 0) * Number(it.unitPrice || 0),
-    0
-  );
-  const tax = (subtotal * Number(taxPercent || 0)) / 100;
-  const total = subtotal + tax;
-  return { subtotal, tax, total };
+
+const STATUSES = [
+  { value: "draft", label: "Draft" },
+  { value: "unpaid", label: "Unpaid" },
+  { value: "paid", label: "Paid" },
+  { value: "overdue", label: "Overdue" },
+];
+
+function blankItem() {
+  return { id: uid(), description: "", qty: 1, unitPrice: 0 };
 }
 
-// While typing, qty / unitPrice / taxPercent hold the raw text ("19.", "") so the
-// dot and empty boxes survive. Accept digits with at most one dot and 2 decimals.
-const DECIMAL_INPUT = /^\d*\.?\d{0,2}$/;
-
-// Convert the raw text back to numbers before data leaves the form.
-function toNumericItems(items = []) {
-  return (Array.isArray(items) ? items : []).filter(Boolean).map((it) => ({
-    ...it,
-    qty: Number(it.qty) || 0,
-    unitPrice: Number(it.unitPrice) || 0,
-  }));
+function buildDefaultInvoice() {
+  return {
+    id: uid(), // local id until the server assigns one
+    invoiceNumber: "",
+    issueDate: todayISO(),
+    dueDate: addDaysISO(todayISO(), 14),
+    fromBusinessName: "",
+    fromEmail: "",
+    fromAddress: "",
+    fromPhone: "",
+    fromTaxId: "",
+    client: { name: "", email: "", address: "", phone: "" },
+    items: [{ ...blankItem(), description: "" }],
+    currency: "USD",
+    status: "draft",
+    stampDataUrl: null,
+    signatureDataUrl: null,
+    logoDataUrl: null,
+    signatureName: "",
+    signatureTitle: "",
+    taxPercent: undefined, // unset, so the business profile default can fill it
+    notes: "",
+  };
 }
 
-// Keep "not set" (undefined/null) so the business-profile default can still apply.
-function toNumericTax(taxPercent) {
-  return taxPercent === undefined || taxPercent === null
-    ? taxPercent
-    : Number(taxPercent) || 0;
+// Image fields arrive under several legacy names; settle them on *DataUrl.
+function withImages(base, src = base) {
+  return {
+    ...base,
+    logoDataUrl: resolveImageUrl(src.logoDataUrl ?? src.logoUrl ?? src.logo) || null,
+    stampDataUrl: resolveImageUrl(src.stampDataUrl ?? src.stampUrl ?? src.stamp) || null,
+    signatureDataUrl: resolveImageUrl(src.signatureDataUrl ?? src.signatureUrl ?? src.signature) || null,
+  };
 }
 
-/* ---------- icons ---------- (kept same as before) */
-const PreviewIcon = ({ className = "w-4 h-4" }) => (
-  <svg
-    className={className}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-  >
-    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-    <circle cx="12" cy="12" r="3" />
-  </svg>
-);
-const SaveIcon = ({ className = "w-4 h-4" }) => (
-  <svg
-    className={className}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-  >
-    <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
-    <polyline points="17 21 17 13 7 13 7 21" />
-    <polyline points="7 3 7 8 15 8" />
-  </svg>
-);
-const UploadIcon = ({ className = "w-4 h-4" }) => (
-  <svg
-    className={className}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-  >
-    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-    <polyline points="17 8 12 3 7 8" />
-    <line x1="12" y1="3" x2="12" y2="15" />
-  </svg>
-);
-const DeleteIcon = ({ className = "w-4 h-4" }) => (
-  <svg
-    className={className}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-  >
-    <path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-  </svg>
-);
-const AddIcon = ({ className = "w-4 h-4" }) => (
-  <svg
-    className={className}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-  >
-    <path d="M12 5v14m-7-7h14" />
-  </svg>
-);
+// Fill whatever the invoice leaves empty from the business profile.
+function mergeProfile(inv, p) {
+  if (!p) return inv;
+  const empty = (v) => !v || String(v).trim() === "";
+  return {
+    ...inv,
+    fromBusinessName: empty(inv.fromBusinessName) ? p.businessName : inv.fromBusinessName,
+    fromEmail: empty(inv.fromEmail) ? p.email : inv.fromEmail,
+    fromAddress: empty(inv.fromAddress) ? p.address : inv.fromAddress,
+    fromPhone: empty(inv.fromPhone) ? p.phone : inv.fromPhone,
+    fromTaxId: empty(inv.fromTaxId) ? p.taxId : inv.fromTaxId,
+    logoDataUrl: inv.logoDataUrl || p.logoUrl || null,
+    stampDataUrl: inv.stampDataUrl || p.stampUrl || null,
+    signatureDataUrl: inv.signatureDataUrl || p.signatureUrl || null,
+    signatureName: inv.signatureName || p.signatureName || "",
+    signatureTitle: inv.signatureTitle || p.signatureTitle || "",
+    taxPercent: inv.taxPercent !== undefined && inv.taxPercent !== null ? inv.taxPercent : p.defaultTaxPercent,
+  };
+}
 
-/* ---------- Component (Create / Edit Invoice) ---------- */
+async function fetchJson(url) {
+  try {
+    const res = await apiFetch(url, { headers: { Accept: "application/json" } });
+    if (!res.ok) return null;
+    return await res.json().catch(() => null);
+  } catch {
+    return null;
+  }
+}
+
+async function generateInvoiceNumber() {
+  const datePart = todayISO().replace(/-/g, "");
+  const local = getStoredInvoices();
+  for (let i = 0; i < 10; i++) {
+    const candidate = `INV-${datePart}-${Math.floor(Math.random() * 9000) + 1000}`;
+    if (local.some((x) => x && x.invoiceNumber === candidate)) continue;
+    const json = await fetchJson(`${API_BASE}/api/invoices?invoiceNumber=${encodeURIComponent(candidate)}`);
+    const data = json?.data ?? [];
+    if (!Array.isArray(data) || data.length === 0) return candidate;
+  }
+  return `INV-${datePart}-${uid().slice(0, 4)}`;
+}
+
+/* ---------- Create / edit invoice ---------- */
 export default function CreateInvoice() {
   const router = useRouter();
-  const { id } = useParams(); // if editing, id will be present
-  // Next's router has no equivalent of react-router's `navigate(to, { state })`;
-  // any invoice object handed off from another page (AI generation, preview->edit,
-  // create->preview) is bridged via sessionStorage, keyed by the id in the URL.
-  const invoiceFromState = id ? getNavState(id) : null;
+  const { id } = useParams() || {};
   const isEditing = Boolean(id && id !== "new");
-
-  // Auth hooks
-  const { getToken, isSignedIn } = useAuth();
-
-  // helper to obtain token with a retry
-  const obtainToken = useCallback(async () => {
-    if (typeof getToken !== "function") return null;
-    try {
-      let token = await getToken({ template: "default" }).catch(() => null);
-      if (!token) {
-        token = await getToken({ forceRefresh: true }).catch(() => null);
-      }
-      return token;
-    } catch {
-      return null;
-    }
-  }, [getToken]);
-
-  // invoice & items state
-  function buildDefaultInvoice() {
-    // Use a safe client-side local id for previews and local storage.
-    const localId = uid();
-    return {
-      id: localId, // local preview id (server will return _id after save)
-      invoiceNumber: "", // will be set on creation by generator
-      issueDate: new Date().toISOString().slice(0, 10),
-      dueDate: "",
-      fromBusinessName: "",
-      fromEmail: "",
-      fromAddress: "",
-      fromPhone: "",
-      fromTaxId: "", // EIN for US, VAT for Europe
-      client: { name: "", email: "", address: "", phone: "" },
-      items: [
-        { id: uid(), description: "Service / Item", qty: 1, unitPrice: 0 },
-      ],
-      currency: "USD",
-      status: "draft",
-      stampDataUrl: null,
-      signatureDataUrl: null,
-      logoDataUrl: null,
-      signatureName: "",
-      signatureTitle: "",
-      // leave taxPercent undefined so business profile default can fill it
-      taxPercent: undefined,
-      notes: "",
-    };
-  }
+  const toast = useToast();
 
   const [invoice, setInvoice] = useState(() => buildDefaultInvoice());
-  const [items, setItems] = useState(invoice.items || []);
-  const [loading, setLoading] = useState(false);
+  const [profile, setProfile] = useState(null);
+  const [ready, setReady] = useState(false);
+  const [notFound, setNotFound] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [ai, setAi] = useState({ fields: {}, source: "" });
+  const [reveal, setReveal] = useState(false);
+  const [stampKey, setStampKey] = useState(0);
 
-  // profile fetched from server
+  const descRefs = useRef(new Map());
+  const pendingFocus = useRef(null);
+  const dragFrom = useRef(null);
 
-  /* ---------- helpers for invoice editing ---------- */
-  function updateInvoiceField(field, value) {
-    setInvoice((inv) => (inv ? { ...inv, [field]: value } : inv));
-  }
-  function updateClient(field, value) {
-    setInvoice((inv) =>
-      inv ? { ...inv, client: { ...(inv.client || {}), [field]: value } } : inv
-    );
-  }
+  /* ---------- load: handoff, server, local fallback; then the profile fills gaps ---------- */
+  useEffect(() => {
+    let cancelled = false;
+    async function prepare() {
+      const handoff = getNavState(isEditing ? id : "new");
+      const profileJson = await fetchJson(`${API_BASE}/api/businessProfile/me`);
+      const p = normalizeProfile(profileJson?.data ?? null);
 
-  function updateItem(idx, key, value) {
+      let base = null;
+      let aiState = { fields: {}, source: "" };
+      if (handoff) {
+        const { _ai, ...rest } = handoff;
+        base = withImages({ ...buildDefaultInvoice(), ...rest, client: normalizeClient(rest.client) });
+        if (_ai) aiState = { fields: _ai.fields || {}, source: _ai.source || "" };
+      } else if (isEditing) {
+        const json = await fetchJson(`${API_BASE}/api/invoices/${encodeURIComponent(id)}`);
+        const data = json?.data ?? null;
+        if (data) {
+          base = withImages({ ...buildDefaultInvoice(), ...data, id: data._id ?? data.id, client: normalizeClient(data.client) }, data);
+        } else {
+          const found = getStoredInvoices().find((x) => x && (x.id === id || x._id === id || x.invoiceNumber === id));
+          if (found) base = withImages({ ...buildDefaultInvoice(), ...found, client: normalizeClient(found.client) });
+        }
+      } else {
+        base = buildDefaultInvoice();
+      }
+      if (cancelled) return;
+      if (!base) {
+        setNotFound(true);
+        setReady(true);
+        return;
+      }
+      if (!Array.isArray(base.items) || base.items.length === 0) base.items = [blankItem()];
+      base.items = base.items.map((it) => ({ ...it, id: it.id || it._id || uid() }));
+      if (!isEditing && !base.invoiceNumber) base.invoiceNumber = await generateInvoiceNumber();
+      if (cancelled) return;
+
+      setProfile(p);
+      setInvoice(mergeProfile(base, p));
+      setAi(aiState);
+      setReveal(Object.keys(aiState.fields).length > 0);
+      setReady(true);
+    }
+    prepare();
+    return () => {
+      cancelled = true;
+    };
+  }, [id, isEditing]);
+
+  // The write-in reveal plays once; turn it off so rows added later don't replay it.
+  useEffect(() => {
+    if (!reveal) return undefined;
+    const t = setTimeout(() => setReveal(false), 2200);
+    return () => clearTimeout(t);
+  }, [reveal]);
+
+  // Focus the description of a row we just added or moved to.
+  useEffect(() => {
+    const target = pendingFocus.current;
+    if (!target) return;
+    pendingFocus.current = null;
+    descRefs.current.get(target)?.focus();
+  }, [invoice.items]);
+
+  /* ---------- editing helpers ---------- */
+  const clearAi = useCallback((key) => {
+    setAi((a) => {
+      if (!a.fields[key]) return a;
+      const fields = { ...a.fields };
+      delete fields[key];
+      return { ...a, fields };
+    });
+  }, []);
+
+  const setField = (field, value) => {
+    setInvoice((inv) => ({ ...inv, [field]: value }));
+    clearAi(field);
+  };
+  const setClient = (field, value) => {
+    setInvoice((inv) => ({ ...inv, client: { ...(inv.client || {}), [field]: value } }));
+    clearAi(`client.${field}`);
+  };
+  const pickClient = (c) => {
+    setInvoice((inv) => ({
+      ...inv,
+      client: { name: c.name || "", email: c.email || "", address: c.address || "", phone: c.phone || "" },
+    }));
+    ["name", "email", "address", "phone"].forEach((k) => clearAi(`client.${k}`));
+    toast({ message: `Filled in ${c.name}'s details from a past invoice.`, tone: "info", duration: 3000 });
+  };
+
+  const setItems = (fn) => {
+    setInvoice((inv) => ({ ...inv, items: fn(inv.items || []) }));
+    clearAi("items");
+  };
+  const updateItem = (idx, key, value) => {
     setItems((arr) => {
-      const copy = arr.slice();
-      const it = { ...(copy[idx] || {}) };
-      if (key === "description") it.description = value;
-      else {
+      if (key !== "description") {
         const text = String(value).trim();
         if (!DECIMAL_INPUT.test(text)) return arr; // ignore invalid keystrokes
-        it[key] = text;
+        value = text;
       }
-      copy[idx] = it;
-      setInvoice((inv) => (inv ? { ...inv, items: copy } : inv));
+      return arr.map((it, i) => (i === idx ? { ...it, [key]: value } : it));
+    });
+  };
+  const stepQty = (idx, delta) => {
+    setItems((arr) =>
+      arr.map((it, i) => (i === idx ? { ...it, qty: String(Math.max(0, Math.round((Number(it.qty) || 0) + delta))) } : it))
+    );
+  };
+  const addItem = (afterIdx) => {
+    const it = blankItem();
+    pendingFocus.current = it.id;
+    setItems((arr) => {
+      const at = afterIdx === undefined ? arr.length : afterIdx + 1;
+      return [...arr.slice(0, at), it, ...arr.slice(at)];
+    });
+  };
+  const removeItem = (idx) => {
+    const removed = invoice.items[idx];
+    setItems((arr) => arr.filter((_, i) => i !== idx));
+    toast({
+      message: `Removed “${removed?.description || "line"}”.`,
+      tone: "info",
+      action: {
+        label: "Undo",
+        onClick: () =>
+          setInvoice((inv) => {
+            const arr = [...(inv.items || [])];
+            arr.splice(Math.min(idx, arr.length), 0, removed);
+            return { ...inv, items: arr };
+          }),
+      },
+    });
+  };
+  const moveItem = (from, to) => {
+    if (from === to || to < 0 || to >= invoice.items.length) return;
+    setItems((arr) => {
+      const copy = [...arr];
+      const [m] = copy.splice(from, 1);
+      copy.splice(to, 0, m);
       return copy;
     });
-  }
-  function addItem() {
-    const it = { id: uid(), description: "", qty: 1, unitPrice: 0 };
-    setItems((arr) => {
-      const next = [...arr, it];
-      setInvoice((inv) => (inv ? { ...inv, items: next } : inv));
-      return next;
-    });
-  }
-  function removeItem(idx) {
-    setItems((arr) => {
-      const next = arr.filter((_, i) => i !== idx);
-      setInvoice((inv) => (inv ? { ...inv, items: next } : inv));
-      return next;
-    });
-  }
+  };
 
-  /* status & currency handlers */
-  function handleStatusChange(newStatus) {
-    setInvoice((inv) => (inv ? { ...inv, status: newStatus } : inv));
-  }
-  function handleCurrencyChange(newCurrency) {
-    setInvoice((inv) => (inv ? { ...inv, currency: newCurrency } : inv));
-  }
+  // Enter moves to the next line (adding one at the end); Alt+↑/↓ moves the line.
+  const onItemKeyDown = (e, idx) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      const next = invoice.items[idx + 1];
+      if (next) descRefs.current.get(next.id)?.focus();
+      else addItem(idx);
+    } else if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+      e.preventDefault();
+      const to = idx + (e.key === "ArrowUp" ? -1 : 1);
+      pendingFocus.current = invoice.items[idx]?.id;
+      moveItem(idx, to);
+    }
+  };
 
-  /* images - keep as data URLs in the invoice object */
-  function handleImageUpload(file, kind = "logo") {
+  const setStatus = (status) => {
+    setInvoice((inv) => ({ ...inv, status }));
+    if (status === "paid" || status === "overdue") {
+      setStampKey((k) => k + 1);
+      play("thud");
+    }
+  };
+
+  function handleImageUpload(file, kind) {
     if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      toast({ message: "That image is over 5 MB. Choose a smaller one.", tone: "error" });
+      return;
+    }
     const reader = new FileReader();
     reader.onload = ({ target }) => {
-      const dataUrl = target?.result;
-      if (!dataUrl) return;
-      setInvoice((inv) =>
-        inv
-          ? {
-            ...inv,
-            [`${kind}DataUrl`]: dataUrl,
-            ...(kind === "logo" ? { logoDataUrl: dataUrl } : {}),
-          }
-          : inv
-      );
+      if (target?.result) setInvoice((inv) => ({ ...inv, [`${kind}DataUrl`]: target.result }));
     };
     reader.readAsDataURL(file);
   }
-  function removeImage(kind = "logo") {
-    setInvoice((inv) =>
-      inv
-        ? {
-          ...inv,
-          [`${kind}DataUrl`]: null,
-          ...(kind === "logo" ? { logoDataUrl: null } : {}),
-        }
-        : inv
+  const removeImage = (kind) => setInvoice((inv) => ({ ...inv, [`${kind}DataUrl`]: null }));
+
+  const totals = computeTotals(invoice.items, invoice.taxPercent);
+
+  /* ---------- save (POST new, PUT existing); falls back to this device if the server is down ---------- */
+  const handleSave = useCallback(async () => {
+    if (saving) return;
+    setSaving(true);
+    const items = toNumericItems(invoice.items).filter((it) => it.description.trim() || it.unitPrice);
+    const t = computeTotals(items, invoice.taxPercent);
+    const prepared = {
+      issueDate: invoice.issueDate || "",
+      dueDate: invoice.dueDate || "",
+      fromBusinessName: invoice.fromBusinessName || "",
+      fromEmail: invoice.fromEmail || "",
+      fromAddress: invoice.fromAddress || "",
+      fromPhone: invoice.fromPhone || "",
+      fromTaxId: invoice.fromTaxId || invoice.fromGst || "",
+      client: invoice.client || {},
+      items,
+      currency: invoice.currency || "USD",
+      status: invoice.status || "draft",
+      taxPercent: Number(invoice.taxPercent ?? 0) || 0,
+      subtotal: t.subtotal,
+      tax: t.tax,
+      total: t.total,
+      logoDataUrl: invoice.logoDataUrl || null,
+      stampDataUrl: invoice.stampDataUrl || null,
+      signatureDataUrl: invoice.signatureDataUrl || null,
+      signatureName: invoice.signatureName || "",
+      signatureTitle: invoice.signatureTitle || "",
+      notes: invoice.notes || "",
+      localId: invoice.id,
+    };
+    if (invoice.invoiceNumber && String(invoice.invoiceNumber).trim()) prepared.invoiceNumber = String(invoice.invoiceNumber).trim();
+
+    const endpoint = isEditing && invoice.id ? `${API_BASE}/api/invoices/${encodeURIComponent(invoice.id)}` : `${API_BASE}/api/invoices`;
+    const method = isEditing && invoice.id ? "PUT" : "POST";
+
+    let res = null;
+    try {
+      res = await apiFetch(endpoint, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(prepared) });
+    } catch {
+      res = null;
+    }
+
+    if (res && res.status === 409) {
+      const json = await res.json().catch(() => null);
+      toast({ message: json?.message || "That invoice number is taken. Choose another.", tone: "error" });
+      setSaving(false);
+      return;
+    }
+
+    if (res && res.ok) {
+      const json = await res.json().catch(() => null);
+      const saved = json?.data || {};
+      const number = saved.invoiceNumber ?? prepared.invoiceNumber ?? invoice.invoiceNumber;
+      const merged = { ...prepared, id: saved._id ?? invoice.id, invoiceNumber: number, subtotal: saved.subtotal ?? t.subtotal, tax: saved.tax ?? t.tax, total: saved.total ?? t.total };
+      const all = getStoredInvoices();
+      const idx = all.findIndex((x) => x && (x.id === invoice.id || x._id === invoice.id || x.invoiceNumber === number));
+      if (idx >= 0) all[idx] = merged;
+      else all.unshift(merged);
+      saveStoredInvoices(all);
+      play("pop");
+      toast({ message: `Invoice ${number} ${isEditing ? "updated" : "saved"}.`, tone: "success" });
+      router.push(`/app/invoices/${encodeURIComponent(number || merged.id)}`);
+      return;
+    }
+
+    if (res) {
+      // The server answered with an error: tell the person why and keep their work here.
+      const json = await res.json().catch(() => null);
+      toast({ message: json?.message || "The invoice couldn't be saved. Check the fields and try again.", tone: "error" });
+      setSaving(false);
+      return;
+    }
+
+    // Network failure: keep a copy on this device so nothing is lost.
+    const all = getStoredInvoices();
+    const local = { ...invoice, items: toNumericItems(invoice.items), taxPercent: toNumericTax(invoice.taxPercent), ...t };
+    const idx = all.findIndex((x) => x && (x.id === invoice.id || x._id === invoice.id || x.invoiceNumber === invoice.invoiceNumber));
+    if (idx >= 0) all[idx] = local;
+    else all.unshift(local);
+    saveStoredInvoices(all);
+    toast({ message: "Couldn't reach the server, so the invoice is saved on this device only. Save again once you're back online.", tone: "error" });
+    setSaving(false);
+  }, [saving, invoice, isEditing, router, toast]);
+
+  // Ctrl/⌘+S saves.
+  useEffect(() => {
+    const onKey = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        handleSave();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [handleSave]);
+
+  function handlePreview() {
+    const prepared = { ...invoice, items: toNumericItems(invoice.items), taxPercent: toNumericTax(invoice.taxPercent), ...totals };
+    setNavState(invoice.id, prepared);
+    router.push(`/app/invoices/${encodeURIComponent(invoice.id)}/preview`);
+  }
+
+  const paper = useMemo(() => paperData({ ...invoice, items: toNumericItems(invoice.items) }, profile), [invoice, profile]);
+  const aiCount = Object.keys(ai.fields).length;
+  const aiClass = (key) => (ai.fields[key] ? "ai-field" : "");
+
+  if (!ready) {
+    return (
+      <div className="grid xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] gap-8" aria-busy="true">
+        <div className="paper h-[480px] animate-pulse" />
+        <div className="paper h-[640px] animate-pulse hidden xl:block" />
+      </div>
     );
   }
 
-  /* ---------- helper: check candidate invoiceNumber exists on server/local ---------- */
-  const checkInvoiceExists = useCallback(
-    async (candidate) => {
-      // Check local storage first
-      const local = getStoredInvoices();
-      if (local.some((x) => x && x.invoiceNumber === candidate)) return true;
-
-      // If we have token, ask server
-      try {
-        const headers = { Accept: "application/json" };
-
-        const res = await apiFetch(
-          `${API_BASE}/api/invoices?invoiceNumber=${encodeURIComponent(
-            candidate
-          )}`,
-          { method: "GET", headers }
-        );
-        if (!res.ok) {
-          // if unauthorized or server error, treat as "not found" to avoid blocking generation;
-          // collisions will still be caught on save (server returns 409).
-          return false;
-        }
-        const json = await res.json().catch(() => null);
-        const data = json?.data || json || [];
-        if (Array.isArray(data) && data.length > 0) return true;
-        return false;
-      } catch {
-        // network / other error -> assume not exists (we rely on server-side check on save)
-        return false;
-      }
-    },
-    [obtainToken]
-  );
-
-  /* ---------- generator: create a candidate and ensure uniqueness (tries up to N times) ---------- */
-  const generateUniqueInvoiceNumber = useCallback(
-    async (attempts = 10) => {
-      for (let i = 0; i < attempts; i++) {
-        const datePart = new Date()
-          .toISOString()
-          .slice(0, 10)
-          .replace(/-/g, "");
-        const rand = Math.floor(Math.random() * 9000) + 1000; // 4 digit
-        const candidate = `INV-${datePart}-${rand}`;
-        // quick local check first
-        const exists = await checkInvoiceExists(candidate);
-        if (!exists) return candidate;
-        // else loop to try again
-      }
-      // fallback: use uid suffix if all attempts collide (very unlikely)
-      return `INV-${new Date()
-        .toISOString()
-        .slice(0, 10)
-        .replace(/-/g, "")}-${uid().slice(0, 4)}`;
-    },
-    [checkInvoiceExists]
-  );
-
-  /* ---------- fetch business profile as soon as page loads (when signed in) ---------- */
-  useEffect(() => {
-    let mounted = true;
-
-    async function fetchBusinessProfile() {
-      if (!isSignedIn) return;
-      try {
-        const token = await obtainToken();
-        if (!token) return;
-        const res = await apiFetch(`${API_BASE}/api/businessProfile/me`, {
-          method: "GET",
-          headers: {
-            Accept: "application/json",
-          },
-        });
-        if (!res.ok) {
-          // don't throw — just ignore profile if not accessible
-          return;
-        }
-        const json = await res.json().catch(() => null);
-        const data = json?.data || json || null;
-        if (!data || !mounted) return;
-
-        const serverProfile = {
-          businessName: data.businessName ?? "",
-          email: data.email ?? "",
-          address: data.address ?? "",
-          phone: data.phone ?? "",
-          taxId: data.taxId ?? data.gst ?? "", // Support legacy GST field
-          defaultTaxPercent: data.defaultTaxPercent ?? 0,
-          signatureOwnerName: data.signatureOwnerName ?? "",
-          signatureOwnerTitle: data.signatureOwnerTitle ?? "",
-          logoUrl: data.logoUrl ?? null,
-          stampUrl: data.stampUrl ?? null,
-          signatureUrl: data.signatureUrl ?? null,
-        };
-
-
-        // Merge into invoice only if those invoice fields are empty/unset
-        setInvoice((prev) => {
-          if (!prev) return prev;
-          const shouldOverwriteBusinessName =
-            !prev.fromBusinessName || prev.fromBusinessName.trim() === "";
-          const shouldOverwriteEmail =
-            !prev.fromEmail || prev.fromEmail.trim() === "";
-          const shouldOverwriteAddress =
-            !prev.fromAddress || prev.fromAddress.trim() === "";
-          const shouldOverwritePhone =
-            !prev.fromPhone || prev.fromPhone.trim() === "";
-          const shouldOverwriteTaxId =
-            !prev.fromTaxId || prev.fromTaxId.trim() === "";
-
-          const merged = {
-            ...prev,
-            fromBusinessName: shouldOverwriteBusinessName
-              ? serverProfile.businessName
-              : prev.fromBusinessName,
-            fromEmail: shouldOverwriteEmail
-              ? serverProfile.email
-              : prev.fromEmail,
-            fromAddress: shouldOverwriteAddress
-              ? serverProfile.address
-              : prev.fromAddress,
-            fromPhone: shouldOverwritePhone
-              ? serverProfile.phone
-              : prev.fromPhone,
-            fromTaxId: shouldOverwriteTaxId ? serverProfile.taxId : prev.fromTaxId,
-            logoDataUrl:
-              prev.logoDataUrl ||
-              resolveImageUrl(serverProfile.logoUrl) ||
-              null,
-            stampDataUrl:
-              prev.stampDataUrl ||
-              resolveImageUrl(serverProfile.stampUrl) ||
-              null,
-            signatureDataUrl:
-              prev.signatureDataUrl ||
-              resolveImageUrl(serverProfile.signatureUrl) ||
-              null,
-            signatureName:
-              prev.signatureName || serverProfile.signatureOwnerName || "",
-            signatureTitle:
-              prev.signatureTitle || serverProfile.signatureOwnerTitle || "",
-            taxPercent:
-              prev && prev.taxPercent !== undefined && prev.taxPercent !== null
-                ? prev.taxPercent
-                : serverProfile.defaultTaxPercent,
-          };
-
-          return merged;
-        });
-      } catch (err) {
-        console.warn("Failed to fetch business profile:", err);
-      }
-    }
-
-    fetchBusinessProfile();
-
-    return () => {
-      mounted = false;
-    };
-  }, [isSignedIn, obtainToken]);
-
-  /* ---------- load invoice when editing (server first, fallback local) ---------- */
-  useEffect(() => {
-    let mounted = true;
-
-    async function prepare() {
-      // If AI/Gemini/preview handoff passed an invoice via sessionStorage
-      if (invoiceFromState) {
-        // merge then normalize any image URLs that may be `http://localhost:...`
-        const base = { ...buildDefaultInvoice(), ...invoiceFromState };
-
-        base.logoDataUrl =
-          resolveImageUrl(base.logoDataUrl ?? base.logoUrl ?? base.logo) ||
-          null;
-        base.stampDataUrl =
-          resolveImageUrl(base.stampDataUrl ?? base.stampUrl ?? base.stamp) ||
-          null;
-        base.signatureDataUrl =
-          resolveImageUrl(
-            base.signatureDataUrl ?? base.signatureUrl ?? base.signature
-          ) || null;
-
-        setInvoice(base);
-
-        setItems(
-          Array.isArray(invoiceFromState.items)
-            ? invoiceFromState.items.slice()
-            : invoiceFromState.items
-              ? [...invoiceFromState.items]
-              : buildDefaultInvoice().items
-        );
-
-        return;
-      }
-
-      // If editing and no invoiceFromState then fetch from server (or local fallback)
-      if (isEditing && !invoiceFromState) {
-        setLoading(true);
-        try {
-          const headers = { Accept: "application/json" };
-
-          const res = await apiFetch(`${API_BASE}/api/invoices/${id}`, {
-            method: "GET",
-            headers,
-          });
-          if (res.ok) {
-            const json = await res.json().catch(() => null);
-            const data = json?.data || json || null;
-            if (data && mounted) {
-              const merged = { ...buildDefaultInvoice(), ...data };
-              merged.id = data._id ?? data.id ?? merged.id;
-              merged.invoiceNumber = data.invoiceNumber ?? merged.invoiceNumber;
-
-              // normalize server-returned image fields (rewrite localhost/relative -> API_BASE)
-              merged.logoDataUrl =
-                resolveImageUrl(
-                  data.logoDataUrl ?? data.logoUrl ?? data.logo
-                ) ||
-                merged.logoDataUrl ||
-                null;
-              merged.stampDataUrl =
-                resolveImageUrl(
-                  data.stampDataUrl ?? data.stampUrl ?? data.stamp
-                ) ||
-                merged.stampDataUrl ||
-                null;
-              merged.signatureDataUrl =
-                resolveImageUrl(
-                  data.signatureDataUrl ?? data.signatureUrl ?? data.signature
-                ) ||
-                merged.signatureDataUrl ||
-                null;
-
-              setInvoice(merged);
-              setItems(
-                Array.isArray(data.items) ? data.items.slice() : merged.items
-              );
-              setLoading(false);
-              return;
-            }
-          }
-        } catch (err) {
-          // ignore and fallback
-          console.warn(
-            "Server invoice fetch failed, will fallback to local:",
-            err
-          );
-        } finally {
-          setLoading(false);
-        }
-
-        // fallback to local storage
-        const all = getStoredInvoices();
-        const found = all.find(
-          (x) => x && (x.id === id || x._id === id || x.invoiceNumber === id)
-        );
-        if (found && mounted) {
-          const fixed = { ...buildDefaultInvoice(), ...found };
-
-          fixed.logoDataUrl =
-            resolveImageUrl(found.logoDataUrl ?? found.logoUrl ?? found.logo) ||
-            fixed.logoDataUrl ||
-            null;
-          fixed.stampDataUrl =
-            resolveImageUrl(
-              found.stampDataUrl ?? found.stampUrl ?? found.stamp
-            ) ||
-            fixed.stampDataUrl ||
-            null;
-          fixed.signatureDataUrl =
-            resolveImageUrl(
-              found.signatureDataUrl ?? found.signatureUrl ?? found.signature
-            ) ||
-            fixed.signatureDataUrl ||
-            null;
-
-          setInvoice(fixed);
-          setItems(
-            Array.isArray(found.items)
-              ? found.items.slice()
-              : buildDefaultInvoice().items
-          );
-        }
-
-        return;
-      }
-
-      // Creating new (neither editing nor invoiceFromState)
-      // Build default invoice then generate unique invoiceNumber and set it
-      setInvoice((prev) => ({ ...buildDefaultInvoice(), ...prev }));
-      setItems(buildDefaultInvoice().items);
-
-      // generate unique invoice number for new invoices
-      if (!isEditing) {
-        try {
-          const candidate = await generateUniqueInvoiceNumber(10);
-          if (mounted) {
-            setInvoice((inv) =>
-              inv ? { ...inv, invoiceNumber: candidate } : inv
-            );
-          }
-        } catch (err) {
-          // ignore, keep empty (server will handle on save)
-          console.warn("Invoice number generation failed:", err);
-        }
-      }
-    }
-
-    prepare();
-
-    return () => {
-      mounted = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    id,
-    isEditing,
-    obtainToken,
-    generateUniqueInvoiceNumber,
-  ]);
-
-  /* ---------- Save invoice to backend (POST or PUT) using auth token ---------- */
-  async function handleSave() {
-    if (!invoice) return;
-    setLoading(true);
-
-    try {
-      // Build prepared object but OMIT invoiceNumber when empty so server auto-generates.
-      const prepared = {
-        issueDate: invoice.issueDate || "",
-        dueDate: invoice.dueDate || "",
-        fromBusinessName: invoice.fromBusinessName || "",
-        fromEmail: invoice.fromEmail || "",
-        fromAddress: invoice.fromAddress || "",
-        fromPhone: invoice.fromPhone || "",
-        fromTaxId: invoice.fromTaxId || invoice.fromGst || "", // Support legacy GST field
-        client: invoice.client || {},
-        items: toNumericItems(items),
-        currency: invoice.currency || "USD",
-        status: invoice.status || "draft",
-        taxPercent: Number(invoice.taxPercent ?? 18) || 0,
-        subtotal: computeTotals(items, invoice.taxPercent).subtotal,
-        tax: computeTotals(items, invoice.taxPercent).tax,
-        total: computeTotals(items, invoice.taxPercent).total,
-        logoDataUrl: invoice.logoDataUrl || null,
-        stampDataUrl: invoice.stampDataUrl || null,
-        signatureDataUrl: invoice.signatureDataUrl || null,
-        signatureName: invoice.signatureName || "",
-        signatureTitle: invoice.signatureTitle || "",
-        notes: invoice.notes || "",
-        localId: invoice.id,
-      };
-
-      // include invoiceNumber only if provided (we prefill for new invoices)
-      if (
-        invoice.invoiceNumber &&
-        String(invoice.invoiceNumber).trim().length > 0
-      ) {
-        prepared.invoiceNumber = String(invoice.invoiceNumber).trim();
-      }
-
-      const endpoint =
-        isEditing && invoice.id
-          ? `${API_BASE}/api/invoices/${invoice.id}`
-          : `${API_BASE}/api/invoices`;
-      const method = isEditing && invoice.id ? "PUT" : "POST";
-
-      // the session cookie is sent by apiFetch (credentials: "include")
-      const headers = { "Content-Type": "application/json" };
-
-      const res = await apiFetch(endpoint, {
-        method,
-        headers,
-        body: JSON.stringify(prepared),
-      });
-
-      // handle conflict (409) when user supplied invoiceNumber already exists
-      if (res.status === 409) {
-        const json = await res.json().catch(() => null);
-        const message = json?.message || "Invoice number already exists.";
-        // Let the user decide — do not auto-retry; they may want to pick a different number.
-        throw new Error(message);
-      }
-
-      const json = await res.json().catch(() => null);
-      if (!res.ok) {
-        const msg = json?.message || `Save failed (${res.status})`;
-        throw new Error(msg);
-      }
-
-      const saved = json?.data || json || null;
-      const savedId = saved?._id ?? saved?.id ?? invoice.id;
-
-      // Use server-provided invoiceNumber (if server generated one)
-      const merged = {
-        ...prepared,
-        id: savedId,
-        invoiceNumber:
-          saved?.invoiceNumber ??
-          prepared.invoiceNumber ??
-          invoice.invoiceNumber,
-        subtotal: saved?.subtotal ?? prepared.subtotal,
-        tax: saved?.tax ?? prepared.tax,
-        total: saved?.total ?? prepared.total,
-      };
-
-      setInvoice((inv) => ({ ...inv, ...merged }));
-      setItems(Array.isArray(saved?.items) ? saved.items : items);
-
-      // update local stored invoices (keep local fallback in sync)
-      const all = getStoredInvoices();
-      if (isEditing) {
-        const idx = all.findIndex(
-          (x) =>
-            x &&
-            (x.id === invoice.id ||
-              x._id === invoice.id ||
-              x.invoiceNumber === invoice.invoiceNumber)
-        );
-        if (idx >= 0) all[idx] = merged;
-        else all.unshift(merged);
-      } else {
-        // For newly created, use server's invoiceNumber/id if provided
-        all.unshift(merged);
-      }
-      saveStoredInvoices(all);
-
-      alert(`Invoice ${isEditing ? "updated" : "created"} successfully.`);
-      router.push("/app/invoices");
-    } catch (err) {
-      console.error("Failed to save invoice to server:", err);
-
-      // If it was a 409 conflict (duplicate invoice number provided by user), show message and let user fix.
-      if (
-        String(err?.message || "")
-          .toLowerCase()
-          .includes("invoice number")
-      ) {
-        alert(err.message || "Invoice number already exists. Choose another.");
-        setLoading(false);
-        return;
-      }
-
-      // fallback: save locally
-      try {
-        const all = getStoredInvoices();
-        const preparedLocal = {
-          ...invoice,
-          items: toNumericItems(items),
-          taxPercent: toNumericTax(invoice.taxPercent),
-          subtotal: computeTotals(items, invoice.taxPercent).subtotal,
-          tax: computeTotals(items, invoice.taxPercent).tax,
-          total: computeTotals(items, invoice.taxPercent).total,
-        };
-        if (isEditing) {
-          const idx = all.findIndex(
-            (x) =>
-              x &&
-              (x.id === invoice.id ||
-                x._id === invoice.id ||
-                x.invoiceNumber === invoice.invoiceNumber)
-          );
-          if (idx >= 0) all[idx] = preparedLocal;
-          else all.unshift(preparedLocal);
-        } else {
-          all.unshift(preparedLocal);
-        }
-        saveStoredInvoices(all);
-        alert("Saved locally as fallback (server error).");
-        router.push("/app/invoices");
-      } catch (localErr) {
-        console.error("Local fallback failed:", localErr);
-        alert(err?.message || "Save failed. See console.");
-      }
-    } finally {
-      setLoading(false);
-    }
+  if (notFound) {
+    return (
+      <div className="paper max-w-[520px] mx-auto p-10 text-center">
+        <h1 className="m-0 text-2xl font-bold">We couldn&apos;t find that invoice</h1>
+        <p className="m-0 mt-2 text-ink-soft">It may have been deleted, or the link is wrong.</p>
+        <button type="button" onClick={() => router.push("/app/invoices")} className={`${s.primaryButton} mt-6`}>
+          Go to invoices
+        </button>
+      </div>
+    );
   }
 
-  function handlePreview() {
-    const prepared = {
-      ...invoice,
-      items: toNumericItems(items),
-      taxPercent: toNumericTax(invoice.taxPercent),
-      subtotal: computeTotals(items, invoice.taxPercent).subtotal,
-      tax: computeTotals(items, invoice.taxPercent).tax,
-      total: computeTotals(items, invoice.taxPercent).total,
-    };
-    setNavState(invoice.id, prepared);
-    router.push(`/app/invoices/${invoice.id}/preview`);
-  }
-
-  const totals = computeTotals(items, invoice?.taxPercent ?? 18);
-
-  /* ---------- JSX (kept structure, invoiceNumber input prefills generated value) ---------- */
   return (
-    <div className={createInvoiceStyles.pageContainer}>
-      {/* Header Section */}
-      <div className={createInvoiceStyles.headerContainer}>
-        <div>
-          <h1 className={createInvoiceStyles.headerTitle}>
-            {isEditing ? "Edit Invoice" : "Create New Invoice"}
-          </h1>
-          <p className={createInvoiceStyles.headerSubtitle}>
-            {isEditing
-              ? "Update invoice details and items below"
-              : "Fill in invoice details, add line items, and configure branding"}
+    <div className="pb-24 sm:pb-0">
+      <div className={s.header}>
+        <div className="min-w-0">
+          <h1 className={s.title}>{isEditing ? `Edit ${invoice.invoiceNumber || "invoice"}` : "New invoice"}</h1>
+          <p className={s.subtitle}>The invoice paper updates as you type. Press Enter in a line to add the next one.</p>
+        </div>
+        <div className="hidden sm:flex gap-2">
+          <button type="button" onClick={handlePreview} className={s.secondaryButton}>
+            <Eye className="w-4 h-4" aria-hidden="true" /> Preview
+          </button>
+          <button type="button" onClick={handleSave} disabled={saving} className={s.primaryButton}>
+            <Save className="w-4 h-4" aria-hidden="true" /> {saving ? "Saving…" : isEditing ? "Save changes" : "Save invoice"}
+          </button>
+        </div>
+      </div>
+
+      {aiCount > 0 && (
+        <div className={s.aiNotice} role="status">
+          <Sparkles className="w-5 h-5 shrink-0 text-ink" aria-hidden="true" />
+          <p className="m-0">
+            <span className="font-bold">The AI filled in the highlighted parts.</span> Check them before you send. A highlight
+            disappears once you edit that field.
           </p>
         </div>
+      )}
 
-        <div className={createInvoiceStyles.headerButtonContainer}>
-          <button
-            onClick={handlePreview}
-            className={createInvoiceStyles.previewButton}
-          >
-            <PreviewIcon className="w-4 h-4" />
-            Preview
-          </button>
-          <button
-            onClick={handleSave}
-            disabled={loading}
-            className={createInvoiceStyles.saveButton}
-          >
-            <SaveIcon className="w-4 h-4" />
-            {loading
-              ? "Saving..."
-              : isEditing
-                ? "Update Invoice"
-                : "Create Invoice"}
-          </button>
-        </div>
-      </div>
-      {/* Invoice Header Section */}
-      <div className={createInvoiceStyles.cardContainer}>
-        <div className={createInvoiceStyles.cardHeaderContainer}>
-          <div
-            className={`${createInvoiceStyles.cardIconContainer} ${createInvoiceIconColors.invoice}`}
-          >
-            <svg
-              className="w-5 h-5"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-            >
-              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-              <polyline points="14 2 14 8 20 8" />
-              <line x1="16" y1="13" x2="8" y2="13" />
-              <line x1="16" y1="17" x2="8" y2="17" />
-              <polyline points="10 9 9 9 8 9" />
-            </svg>
-          </div>
-          <h2 className={createInvoiceStyles.cardTitle}>Invoice Details</h2>
-        </div>
-
-        <div className={createInvoiceStyles.gridCols3}>
-          <div>
-            <label className={createInvoiceStyles.label}>Invoice Number</label>
-            <input
-              value={invoice?.invoiceNumber || ""}
-              onChange={(e) =>
-                updateInvoiceField("invoiceNumber", e.target.value)
-              }
-              className={createInvoiceStyles.inputMedium}
-            />
-          </div>
-
-          <div>
-            <label className={createInvoiceStyles.label}>Invoice Date</label>
-            <input
-              type="date"
-              value={invoice?.issueDate || ""}
-              onChange={(e) => updateInvoiceField("issueDate", e.target.value)}
-              className={createInvoiceStyles.input}
-            />
-          </div>
-
-          <div>
-            <label className={createInvoiceStyles.label}>Due Date</label>
-            <input
-              type="date"
-              value={invoice?.dueDate || ""}
-              onChange={(e) => updateInvoiceField("dueDate", e.target.value)}
-              className={createInvoiceStyles.input}
-            />
-          </div>
-        </div>
-
-        {/* Currency and Status Section */}
-        <div className={createInvoiceStyles.currencyStatusGrid}>
-          {/* Currency Selection */}
-          <div>
-            <label className={createInvoiceStyles.labelWithMargin}>
-              Currency
-            </label>
-            <div className={createInvoiceStyles.currencyContainer}>
-              <button
-                onClick={() => handleCurrencyChange("USD")}
-                className={`${createInvoiceStyles.currencyButton} ${invoice.currency === "USD"
-                    ? createInvoiceStyles.currencyButtonActive1
-                    : createInvoiceStyles.currencyButtonInactive
-                  }`}
-              >
-                <span className={createInvoiceCustomStyles.currencySymbol}>
-                  $
-                </span>
-                <div className="text-left">
-                  <div className="font-medium">US Dollar</div>
-                  <div className="text-xs opacity-70">USD</div>
-                </div>
-              </button>
-
-              <button
-                onClick={() => handleCurrencyChange("EUR")}
-                className={`${createInvoiceStyles.currencyButton} ${invoice.currency === "EUR"
-                    ? createInvoiceStyles.currencyButtonActive2
-                    : createInvoiceStyles.currencyButtonInactive
-                  }`}
-              >
-                <span className={createInvoiceCustomStyles.currencySymbol}>
-                  €
-                </span>
-                <div className="text-left">
-                  <div className="font-medium">Euro</div>
-                  <div className="text-xs opacity-70">EUR</div>
-                </div>
-              </button>
+      <div className={s.layout}>
+        <form className="flex flex-col gap-6 min-w-0" onSubmit={(e) => e.preventDefault()} noValidate>
+          {/* Client */}
+          <section className={s.card} aria-labelledby="sec-client">
+            <h2 id="sec-client" className={s.cardTitle}>Who is it for?</h2>
+            <div className={s.grid2}>
+              <div className="sm:col-span-2">
+                <label className={s.label} htmlFor="client-name">Client name</label>
+                <ClientNameInput
+                  id="client-name"
+                  value={invoice.client?.name || ""}
+                  onChange={(v) => setClient("name", v)}
+                  onPick={pickClient}
+                  className={`${s.input} ${aiClass("client.name")}`}
+                />
+              </div>
+              <div>
+                <label className={s.label} htmlFor="client-email">Email</label>
+                <input id="client-email" type="email" autoComplete="off" value={invoice.client?.email || ""} onChange={(e) => setClient("email", e.target.value)} placeholder="client@example.com" className={`${s.input} ${aiClass("client.email")}`} />
+              </div>
+              <div>
+                <label className={s.label} htmlFor="client-phone">Phone</label>
+                <input id="client-phone" value={invoice.client?.phone || ""} onChange={(e) => setClient("phone", e.target.value)} placeholder="Optional" className={`${s.input} ${aiClass("client.phone")}`} />
+              </div>
+              <div className="sm:col-span-2">
+                <label className={s.label} htmlFor="client-address">Address</label>
+                <textarea id="client-address" rows={2} value={invoice.client?.address || ""} onChange={(e) => setClient("address", e.target.value)} placeholder="Optional" className={`${s.textarea} ${aiClass("client.address")}`} />
+              </div>
             </div>
-          </div>
+          </section>
 
-          {/* Status Selection */}
-          <div>
-            <label className={createInvoiceStyles.labelWithMargin}>
-              Status
-            </label>
-            <div className={createInvoiceStyles.statusContainer}>
-              {[
-                { value: "draft", label: "Draft" },
-                { value: "unpaid", label: "Unpaid" },
-                { value: "paid", label: "Paid" },
-                { value: "overdue", label: "Overdue" },
-              ].map((status) => (
-                <button
-                  key={status.value}
-                  onClick={() => handleStatusChange(status.value)}
-                  className={`${createInvoiceStyles.statusButton} ${invoice.status === status.value
-                      ? createInvoiceStyles.statusButtonActive
-                      : createInvoiceStyles.statusButtonInactive
-                    }`}
+          {/* Line items */}
+          <section className={s.card} aria-labelledby="sec-items">
+            <div className="flex items-center justify-between gap-3">
+              <h2 id="sec-items" className={s.cardTitle}>What did you do?</h2>
+              <div className={s.segmented} role="group" aria-label="Currency">
+                {["USD", "EUR"].map((c) => (
+                  <button key={c} type="button" aria-pressed={invoice.currency === c} onClick={() => setField("currency", c)} className={`${s.segment} ${invoice.currency === c ? s.segmentOn : s.segmentOff}`}>
+                    {c === "USD" ? "$ USD" : "€ EUR"}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className={`${s.itemsHead} hidden sm:grid`} aria-hidden="true">
+              <span />
+              <span>Description</span>
+              <span className="text-center">Qty</span>
+              <span className="text-right">Price</span>
+              <span className="text-right">Amount</span>
+              <span />
+            </div>
+            <ol className="list-none m-0 p-0 flex flex-col gap-2" aria-label="Line items">
+              {invoice.items.map((it, idx) => (
+                <li
+                  key={it.id}
+                  className={`${s.itemRow} ${aiClass("items") ? "bg-highlighter-soft/60" : ""}`}
+                  onDragOver={(e) => {
+                    if (dragFrom.current === null) return;
+                    e.preventDefault();
+                    if (dragFrom.current !== idx) {
+                      moveItem(dragFrom.current, idx);
+                      dragFrom.current = idx;
+                    }
+                  }}
                 >
-                  <StatusBadge
-                    status={status.label}
-                    size="default"
-                    showIcon={true}
-                  />
-                </button>
-              ))}
-            </div>
-
-            <div className={createInvoiceStyles.statusDropdown}>
-              <select
-                value={invoice.status}
-                onChange={(e) => handleStatusChange(e.target.value)}
-                className="w-full"
-              >
-                <option value="draft">Draft</option>
-                <option value="unpaid">Unpaid</option>
-                <option value="paid">Paid</option>
-                <option value="overdue">Overdue</option>
-              </select>
-            </div>
-          </div>
-        </div>
-      </div>
-      {/* Main Content Grid - left & right columns remain unchanged except they use `invoice` state */}
-      <div className={createInvoiceStyles.mainGrid}>
-        <div className={createInvoiceStyles.leftColumn}>
-          {/* Bill From */}
-          <div className={createInvoiceStyles.cardContainer}>
-            <div className={createInvoiceStyles.cardHeaderWithButton}>
-              <div className={createInvoiceStyles.cardHeaderLeft}>
-                <div
-                  className={`${createInvoiceStyles.cardIconContainer} ${createInvoiceIconColors.billFrom}`}
-                >
-                  <svg
-                    className="w-5 h-5"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                  >
-                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-                    <circle cx="12" cy="7" r="4" />
-                  </svg>
-                </div>
-                <h3 className={createInvoiceStyles.cardTitle}>Bill From</h3>
-              </div>
-              {/* Save as Profile button removed */}
-            </div>
-
-            <div className={createInvoiceStyles.gridCols2}>
-              <div>
-                <label className={createInvoiceStyles.label}>
-                  Business Name
-                </label>
-                <input
-                  value={invoice?.fromBusinessName ?? ""}
-                  onChange={(e) =>
-                    updateInvoiceField("fromBusinessName", e.target.value)
-                  }
-                  placeholder="Your Business Name"
-                  className={createInvoiceStyles.input}
-                />
-              </div>
-              <div>
-                <label className={createInvoiceStyles.label}>Email</label>
-                <input
-                  value={invoice?.fromEmail ?? ""}
-                  onChange={(e) =>
-                    updateInvoiceField("fromEmail", e.target.value)
-                  }
-                  placeholder="business@email.com"
-                  className={createInvoiceStyles.input}
-                />
-              </div>
-              <div className={createInvoiceStyles.gridColSpan2}>
-                <label className={createInvoiceStyles.label}>Address</label>
-                <textarea
-                  value={invoice?.fromAddress ?? ""}
-                  onChange={(e) =>
-                    updateInvoiceField("fromAddress", e.target.value)
-                  }
-                  placeholder="Business Address"
-                  rows={3}
-                  className={createInvoiceStyles.textarea}
-                />
-              </div>
-              <div>
-                <label className={createInvoiceStyles.label}>Phone</label>
-                <input
-                  value={invoice?.fromPhone ?? ""}
-                  onChange={(e) =>
-                    updateInvoiceField("fromPhone", e.target.value)
-                  }
-                  placeholder="+1 (555) 123-4567"
-                  className={createInvoiceStyles.input}
-                />
-              </div>
-              <div>
-                <label className={createInvoiceStyles.label}>Tax ID (EIN/VAT)</label>
-                <input
-                  value={invoice?.fromTaxId ?? invoice?.fromGst ?? ""}
-                  onChange={(e) =>
-                    updateInvoiceField("fromTaxId", e.target.value)
-                  }
-                  placeholder="12-3456789 (US EIN) or GB123456789 (EU VAT)"
-                  className={createInvoiceStyles.input}
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Bill To */}
-          <div className={createInvoiceStyles.cardContainer}>
-            <div className={createInvoiceStyles.cardHeaderContainer}>
-              <div
-                className={`${createInvoiceStyles.cardIconContainer} ${createInvoiceIconColors.billTo}`}
-              >
-                <svg
-                  className="w-5 h-5"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                >
-                  <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-                  <circle cx="12" cy="7" r="4" />
-                </svg>
-              </div>
-              <h3 className={createInvoiceStyles.cardTitle}>Bill To</h3>
-            </div>
-
-            <div className={createInvoiceStyles.gridCols2}>
-              <div>
-                <label className={createInvoiceStyles.label}>Client Name</label>
-                <input
-                  value={invoice?.client?.name || ""}
-                  onChange={(e) => updateClient("name", e.target.value)}
-                  placeholder="Client Name"
-                  className={createInvoiceStyles.input}
-                />
-              </div>
-              <div>
-                <label className={createInvoiceStyles.label}>
-                  Client Email
-                </label>
-                <input
-                  value={invoice?.client?.email || ""}
-                  onChange={(e) => updateClient("email", e.target.value)}
-                  placeholder="client@email.com"
-                  className={createInvoiceStyles.input}
-                />
-              </div>
-              <div className={createInvoiceStyles.gridColSpan2}>
-                <label className={createInvoiceStyles.label}>
-                  Client Address
-                </label>
-                <textarea
-                  value={invoice?.client?.address || ""}
-                  onChange={(e) => updateClient("address", e.target.value)}
-                  placeholder="Client Address"
-                  rows={3}
-                  className={createInvoiceStyles.textarea}
-                />
-              </div>
-              <div>
-                <label className={createInvoiceStyles.label}>
-                  Client Phone
-                </label>
-                <input
-                  value={invoice?.client?.phone || ""}
-                  onChange={(e) => updateClient("phone", e.target.value)}
-                  placeholder="+1 (555) 123-4567"
-                  className={createInvoiceStyles.input}
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Items */}
-          <div className={createInvoiceStyles.cardContainer}>
-            <div className={createInvoiceStyles.cardHeaderWithButton}>
-              <div className={createInvoiceStyles.cardHeaderLeft}>
-                <div className={createInvoiceStyles.cardIconContainer}>
-                  <svg
-                    className="w-5 h-5"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                  >
-                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
-                    <line x1="8" y1="12" x2="16" y2="12" />
-                    <line x1="12" y1="8" x2="12" y2="16" />
-                  </svg>
-                </div>
-                <h3 className={createInvoiceStyles.cardTitle}>
-                  Items & Services
-                </h3>
-              </div>
-              <div className={createInvoiceStyles.currencyBadge}>
-                All amounts in {invoice.currency}
-              </div>
-            </div>
-
-            {/* Items list */}
-            <div className={createInvoiceStyles.itemsListWrapper}>
-              {items.map((it, idx) => {
-                const totalValue =
-                  Number(it?.qty || 0) * Number(it?.unitPrice || 0);
-                const totalLabel = currencyFmt(totalValue, invoice.currency);
-
-                return (
-                  <div
-                    key={it?.id ?? idx}
-                    className={`${createInvoiceStyles.itemsTableRow} ${createInvoiceStyles.itemRow}`}
-                  >
-                    {/* Description */}
-                    <div className={createInvoiceStyles.itemColDescription}>
-                      <label
-                        className={createInvoiceStyles.itemsFieldLabel}
-                        htmlFor={`desc-${idx}`}
-                      >
-                        Description
-                      </label>
-                      <input
-                        id={`desc-${idx}`}
-                        className={createInvoiceStyles.itemsInput}
-                        value={it?.description ?? ""}
-                        onChange={(e) =>
-                          updateItem(idx, "description", e.target.value)
-                        }
-                        placeholder="Item description"
-                        title={it?.description ?? ""}
-                        aria-label={`Item ${idx + 1} description`}
-                      />
-                    </div>
-
-                    {/* Quantity */}
-                    <div className={createInvoiceStyles.itemColQuantity}>
-                      <label
-                        className={createInvoiceStyles.itemsFieldLabel}
-                        htmlFor={`qty-${idx}`}
-                      >
-                        Quantity
-                      </label>
-                      <input
-                        id={`qty-${idx}`}
-                        type="text"
-                        inputMode="decimal"
-                        className={createInvoiceStyles.itemsNumberInput}
-                        value={String(it?.qty ?? "")}
-                        onChange={(e) => updateItem(idx, "qty", e.target.value)}
-                        title={String(it?.qty ?? "")}
-                        aria-label={`Item ${idx + 1} quantity`}
-                      />
-                    </div>
-
-                    {/* Unit Price */}
-                    <div className={createInvoiceStyles.itemColUnitPrice}>
-                      <label
-                        className={createInvoiceStyles.itemsFieldLabel}
-                        htmlFor={`price-${idx}`}
-                      >
-                        Unit Price
-                      </label>
-                      <input
-                        id={`price-${idx}`}
-                        type="text"
-                        inputMode="decimal"
-                        className={createInvoiceStyles.itemsNumberInput}
-                        value={String(it?.unitPrice ?? "")}
-                        onChange={(e) =>
-                          updateItem(idx, "unitPrice", e.target.value)
-                        }
-                        title={String(it?.unitPrice ?? "")}
-                        aria-label={`Item ${idx + 1} unit price`}
-                      />
-                    </div>
-
-                    {/* Total */}
-                    <div className={createInvoiceStyles.itemColTotal}>
-                      <label
-                        className={createInvoiceStyles.itemsFieldLabel}
-                        aria-hidden
-                      >
-                        Total
-                      </label>
-                      <div
-                        className={createInvoiceStyles.itemsTotal}
-                        title={totalLabel}
-                        aria-label={`Item ${idx + 1} total`}
-                      >
-                        {totalLabel}
-                      </div>
-                    </div>
-
-                    {/* Remove */}
-                    <div className={createInvoiceStyles.itemColRemove}>
-                      <button
-                        type="button"
-                        onClick={() => removeItem(idx)}
-                        className={createInvoiceStyles.itemsRemoveButton}
-                        aria-label={`Remove item ${idx + 1}`}
-                        title="Remove item"
-                      >
-                        <DeleteIcon className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="mt-6">
-              <button
-                onClick={addItem}
-                className={createInvoiceStyles.addItemButton}
-              >
-                <AddIcon
-                  className={`w-4 h-4 ${createInvoiceStyles.iconHover}`}
-                />{" "}
-                Add Item
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Right Column */}
-        <div className={createInvoiceStyles.rightColumn}>
-          {/* Logo & Branding */}
-          <div className={createInvoiceStyles.cardSmallContainer}>
-            <h3 className={createInvoiceStyles.cardSubtitle}>Branding</h3>
-
-            <div className="space-y-4">
-              <div>
-                <label className={createInvoiceStyles.label}>
-                  Company Logo
-                </label>
-                <div className={createInvoiceStyles.uploadSmallArea}>
-                  {invoice?.logoDataUrl ? (
-                    <div className={createInvoiceStyles.imagePreviewContainer}>
-                      <div className={createInvoiceStyles.logoPreview}>
-                        <img
-                          src={invoice.logoDataUrl}
-                          alt="logo"
-                          className="object-contain w-full h-full"
-                          onError={(e) => {
-                            e.currentTarget.style.display = "none";
-                            console.warn(
-                              "[CreateInvoice] failed to load logo preview:",
-                              invoice.logoDataUrl
-                            );
-                          }}
-                        />
-                      </div>
-                      <div className={createInvoiceStyles.buttonGroup}>
-                        <label className={createInvoiceStyles.changeButton}>
-                          <UploadIcon className="w-4 h-4" /> Change
-                          <input
-                            type="file"
-                            accept="image/*"
-                            onChange={(e) =>
-                              handleImageUpload(
-                                e.target.files && e.target.files[0],
-                                "logo"
-                              )
-                            }
-                            className="hidden"
-                          />
-                        </label>
-                        <button
-                          onClick={() => removeImage("logo")}
-                          className={createInvoiceStyles.removeButton}
-                        >
-                          <DeleteIcon className="w-4 h-4" /> Remove
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <label className="cursor-pointer block">
-                      <div
-                        className={`${createInvoiceStyles.imagePreviewContainer} ${createInvoiceStyles.hoverScale}`}
-                      >
-                        <div
-                          className={createInvoiceStyles.uploadIconContainer}
-                        >
-                          <UploadIcon className="w-5 h-5" />
-                        </div>
-                        <div>
-                          <p className={createInvoiceStyles.uploadTextTitle}>
-                            Upload Logo
-                          </p>
-                          <p className={createInvoiceStyles.uploadTextSubtitle}>
-                            PNG, JPG up to 5MB
-                          </p>
-                        </div>
-                        <input
-                          type="file"
-                          accept="image/*"
-                          onChange={(e) =>
-                            handleImageUpload(
-                              e.target.files && e.target.files[0],
-                              "logo"
-                            )
-                          }
-                          className="hidden"
-                        />
-                      </div>
-                    </label>
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Summary & Tax */}
-          <div className={createInvoiceStyles.cardSmallContainer}>
-            <h3 className={createInvoiceStyles.cardSubtitle}>Summary & Tax</h3>
-            <div className="space-y-4">
-              <div className={createInvoiceStyles.summaryRow}>
-                <div className={createInvoiceStyles.summaryLabel}>Subtotal</div>
-                <div className={createInvoiceStyles.summaryValue}>
-                  {currencyFmt(totals.subtotal, invoice.currency)}
-                </div>
-              </div>
-
-              <div className="space-y-3">
-                <div>
-                  <label className={createInvoiceStyles.label}>
-                    Tax Percentage
-                  </label>
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    value={String(invoice.taxPercent ?? 18)}
-                    onChange={(e) => {
-                      // keep the raw text so "8." and an empty box survive typing
-                      const text = e.target.value.trim();
-                      if (DECIMAL_INPUT.test(text) && Number(text || 0) <= 100) {
-                        updateInvoiceField("taxPercent", text);
+                  <button
+                    type="button"
+                    draggable
+                    onDragStart={(e) => {
+                      dragFrom.current = idx;
+                      e.dataTransfer.effectAllowed = "move";
+                    }}
+                    onDragEnd={() => {
+                      dragFrom.current = null;
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+                        e.preventDefault();
+                        moveItem(idx, idx + (e.key === "ArrowUp" ? -1 : 1));
                       }
                     }}
-                    className={createInvoiceStyles.inputCenter}
-                    aria-label="Tax percentage"
+                    className={s.grip}
+                    aria-label={`Move line ${idx + 1}. Drag, or use the arrow keys.`}
+                    title="Drag to reorder"
+                  >
+                    <GripVertical className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                  <input
+                    ref={(el) => {
+                      if (el) descRefs.current.set(it.id, el);
+                      else descRefs.current.delete(it.id);
+                    }}
+                    value={it.description ?? ""}
+                    onChange={(e) => updateItem(idx, "description", e.target.value)}
+                    onKeyDown={(e) => onItemKeyDown(e, idx)}
+                    placeholder={idx === 0 ? "e.g. Logo design" : "Next item"}
+                    className={`${s.input} ${s.descInput}`}
+                    aria-label={`Line ${idx + 1} description`}
                   />
-                </div>
-
-                <div className={createInvoiceStyles.taxRow}>
-                  <div className="text-sm text-gray-600">Tax Amount</div>
-                  <div className="font-medium text-gray-900">
-                    {currencyFmt(totals.tax, invoice.currency)}
-                  </div>
-                </div>
-              </div>
-
-              <div className={createInvoiceStyles.totalRow}>
-                <div className={createInvoiceStyles.totalLabel}>Total</div>
-                <div className={createInvoiceStyles.totalValue}>
-                  {currencyFmt(totals.total, invoice.currency)}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Stamp & Signature */}
-          <div className={createInvoiceStyles.cardSmallContainer}>
-            <h3 className={createInvoiceStyles.cardSubtitle}>
-              Stamp & Signature
-            </h3>
-
-            <div className="space-y-6">
-              {/* Stamp */}
-              <div>
-                <label className={createInvoiceStyles.label}>
-                  Digital Stamp
-                </label>
-                <div className={createInvoiceStyles.uploadSmallArea}>
-                  {invoice.stampDataUrl ? (
-                    <div className={createInvoiceStyles.imagePreviewContainer}>
-                      <div className={createInvoiceStyles.stampPreview}>
-                        <img
-                          src={invoice.stampDataUrl}
-                          alt="stamp"
-                          className="object-contain w-full h-full"
-                          onError={(e) => {
-                            e.currentTarget.style.display = "none";
-                            console.warn(
-                              "[CreateInvoice] failed to load stamp preview:",
-                              invoice.stampDataUrl
-                            );
-                          }}
-                        />
-                      </div>
-                      <div className={createInvoiceStyles.buttonGroup}>
-                        <label className={createInvoiceStyles.changeButton}>
-                          <UploadIcon className="w-4 h-4" /> Change
-                          <input
-                            type="file"
-                            accept="image/*"
-                            onChange={(e) =>
-                              handleImageUpload(
-                                e.target.files && e.target.files[0],
-                                "stamp"
-                              )
-                            }
-                            className="hidden"
-                          />
-                        </label>
-                        <button
-                          onClick={() => removeImage("stamp")}
-                          className={createInvoiceStyles.removeButton}
-                        >
-                          <DeleteIcon className="w-4 h-4" /> Remove
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <label className="cursor-pointer block">
-                      <div
-                        className={`${createInvoiceStyles.imagePreviewContainer} ${createInvoiceStyles.hoverScale}`}
-                      >
-                        <div
-                          className={
-                            createInvoiceStyles.uploadSmallIconContainer
-                          }
-                        >
-                          <UploadIcon className="w-4 h-4" />
-                        </div>
-                        <div>
-                          <p className={createInvoiceStyles.uploadTextTitle}>
-                            Upload Stamp
-                          </p>
-                          <p className={createInvoiceStyles.uploadTextSubtitle}>
-                            PNG with transparency
-                          </p>
-                        </div>
-                        <input
-                          type="file"
-                          accept="image/*"
-                          onChange={(e) =>
-                            handleImageUpload(
-                              e.target.files && e.target.files[0],
-                              "stamp"
-                            )
-                          }
-                          className="hidden"
-                        />
-                      </div>
-                    </label>
-                  )}
-                </div>
-              </div>
-
-              {/* Signature */}
-              <div>
-                <label className={createInvoiceStyles.label}>
-                  Digital Signature
-                </label>
-                <div className={createInvoiceStyles.uploadSmallArea}>
-                  {invoice.signatureDataUrl ? (
-                    <div className={createInvoiceStyles.imagePreviewContainer}>
-                      <div className={createInvoiceStyles.signaturePreview}>
-                        <img
-                          src={invoice.signatureDataUrl}
-                          alt="signature"
-                          className="object-contain w-full h-full"
-                          onError={(e) => {
-                            e.currentTarget.style.display = "none";
-                            console.warn(
-                              "[CreateInvoice] failed to load signature preview:",
-                              invoice.signatureDataUrl
-                            );
-                          }}
-                        />
-                      </div>
-                      <div className={createInvoiceStyles.buttonGroup}>
-                        <label className={createInvoiceStyles.changeButton}>
-                          <UploadIcon className="w-4 h-4" /> Change
-                          <input
-                            type="file"
-                            accept="image/*"
-                            onChange={(e) =>
-                              handleImageUpload(
-                                e.target.files && e.target.files[0],
-                                "signature"
-                              )
-                            }
-                            className="hidden"
-                          />
-                        </label>
-                        <button
-                          onClick={() => removeImage("signature")}
-                          className={createInvoiceStyles.removeButton}
-                        >
-                          <DeleteIcon className="w-4 h-4" /> Remove
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <label className="cursor-pointer block">
-                      <div
-                        className={`${createInvoiceStyles.imagePreviewContainer} ${createInvoiceStyles.hoverScale}`}
-                      >
-                        <div
-                          className={
-                            createInvoiceStyles.uploadSmallIconContainer
-                          }
-                        >
-                          <UploadIcon className="w-4 h-4" />
-                        </div>
-                        <div>
-                          <p className={createInvoiceStyles.uploadTextTitle}>
-                            Upload Signature
-                          </p>
-                          <p className={createInvoiceStyles.uploadTextSubtitle}>
-                            PNG with transparency
-                          </p>
-                        </div>
-                        <input
-                          type="file"
-                          accept="image/*"
-                          onChange={(e) =>
-                            handleImageUpload(
-                              e.target.files && e.target.files[0],
-                              "signature"
-                            )
-                          }
-                          className="hidden"
-                        />
-                      </div>
-                    </label>
-                  )}
-                </div>
-
-                {/* Signature Details */}
-                <div className="mt-4 space-y-3">
-                  <div>
-                    <label className={createInvoiceStyles.label}>
-                      Signature Owner Name
-                    </label>
+                  <div className={s.stepper}>
+                    <button type="button" onClick={() => stepQty(idx, -1)} className={s.stepButton} aria-label={`Decrease line ${idx + 1} quantity`}>
+                      <Minus className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
                     <input
-                      placeholder="John Doe"
-                      value={invoice.signatureName || ""}
-                      onChange={(e) =>
-                        updateInvoiceField("signatureName", e.target.value)
-                      }
-                      className={`${createInvoiceStyles.inputSmall} ${createInvoiceCustomStyles.inputPlaceholder}`}
+                      inputMode="decimal"
+                      value={String(it.qty ?? "")}
+                      onChange={(e) => updateItem(idx, "qty", e.target.value)}
+                      onKeyDown={(e) => onItemKeyDown(e, idx)}
+                      className={s.qtyInput}
+                      aria-label={`Line ${idx + 1} quantity`}
+                    />
+                    <button type="button" onClick={() => stepQty(idx, 1)} className={s.stepButton} aria-label={`Increase line ${idx + 1} quantity`}>
+                      <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                  <div className={s.priceWrap}>
+                    <span className={s.pricePrefix} aria-hidden="true">{invoice.currency === "EUR" ? "€" : "$"}</span>
+                    <input
+                      inputMode="decimal"
+                      value={String(it.unitPrice ?? "")}
+                      onChange={(e) => updateItem(idx, "unitPrice", e.target.value)}
+                      onKeyDown={(e) => onItemKeyDown(e, idx)}
+                      onFocus={(e) => e.target.select()}
+                      className={s.priceInput}
+                      aria-label={`Line ${idx + 1} price`}
                     />
                   </div>
-                  <div>
-                    <label className={createInvoiceStyles.label}>
-                      Signature Title / Designation
-                    </label>
-                    <input
-                      placeholder="Director / CEO"
-                      value={invoice.signatureTitle || ""}
-                      onChange={(e) =>
-                        updateInvoiceField("signatureTitle", e.target.value)
-                      }
-                      className={`${createInvoiceStyles.inputSmall} ${createInvoiceCustomStyles.inputPlaceholder}`}
-                    />
-                  </div>
+                  <span className={s.amount}>{formatMoney(Number(it.qty || 0) * Number(it.unitPrice || 0), invoice.currency)}</span>
+                  <button type="button" onClick={() => removeItem(idx)} className={s.removeButton} aria-label={`Remove line ${idx + 1}`} disabled={invoice.items.length === 1}>
+                    <Trash2 className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                </li>
+              ))}
+            </ol>
+            <button type="button" onClick={() => addItem()} className={s.addButton}>
+              <Plus className="w-4 h-4" aria-hidden="true" /> Add a line
+            </button>
+
+            <div className={s.taxRow}>
+              <label htmlFor="tax" className="font-bold">Tax</label>
+              <div className={s.priceWrap}>
+                <input
+                  id="tax"
+                  inputMode="decimal"
+                  value={String(invoice.taxPercent ?? 0)}
+                  onChange={(e) => {
+                    const text = e.target.value.trim();
+                    if (DECIMAL_INPUT.test(text) && Number(text || 0) <= 100) setField("taxPercent", text);
+                  }}
+                  className={`${s.priceInput} !pl-3 !pr-8 w-24 ${aiClass("taxPercent")}`}
+                />
+                <span className={s.priceSuffix} aria-hidden="true">%</span>
+              </div>
+              <span className="ml-auto text-ink-soft tabular">{formatMoney(totals.tax, invoice.currency)}</span>
+            </div>
+          </section>
+
+          {/* Dates, number, status */}
+          <section className={s.card} aria-labelledby="sec-when">
+            <h2 id="sec-when" className={s.cardTitle}>When is it due?</h2>
+            <div className={s.grid3}>
+              <div>
+                <label className={s.label} htmlFor="issue">Issued</label>
+                <input id="issue" type="date" value={invoice.issueDate || ""} onChange={(e) => setField("issueDate", e.target.value)} className={`${s.input} ${aiClass("issueDate")}`} />
+              </div>
+              <div>
+                <label className={s.label} htmlFor="due">Due</label>
+                <input id="due" type="date" value={invoice.dueDate || ""} onChange={(e) => setField("dueDate", e.target.value)} className={`${s.input} ${aiClass("dueDate")}`} />
+                <div className="flex gap-1.5 mt-2 flex-wrap">
+                  {[7, 14, 30].map((d) => (
+                    <button key={d} type="button" onClick={() => setField("dueDate", addDaysISO(invoice.issueDate || todayISO(), d))} className={s.chip}>
+                      {d} days
+                    </button>
+                  ))}
                 </div>
               </div>
+              <div>
+                <label className={s.label} htmlFor="number">Invoice number</label>
+                <input id="number" value={invoice.invoiceNumber || ""} onChange={(e) => setField("invoiceNumber", e.target.value)} className={`${s.input} tabular`} />
+              </div>
             </div>
+            <fieldset className="mt-5 border-0 p-0 m-0">
+              <legend className={s.label}>Status</legend>
+              <div className={`${s.segmented} mt-1.5 flex-wrap`}>
+                {STATUSES.map((st) => (
+                  <button key={st.value} type="button" aria-pressed={invoice.status === st.value} onClick={() => setStatus(st.value)} className={`${s.segment} ${invoice.status === st.value ? s.segmentOn : s.segmentOff}`}>
+                    {st.label}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+            <div className="mt-5">
+              <label className={s.label} htmlFor="notes">Notes for the client</label>
+              <textarea id="notes" rows={2} value={invoice.notes || ""} onChange={(e) => setField("notes", e.target.value)} placeholder="Payment details, thanks, anything else" className={`${s.textarea} ${aiClass("notes")}`} />
+            </div>
+          </section>
+
+          {/* From + branding, folded away: it usually comes from the business profile */}
+          <details className={s.card}>
+            <summary className={s.summary}>
+              <span>
+                <span className={s.cardTitle}>From you, and branding</span>
+                <span className="block text-sm text-ink-soft font-normal mt-0.5">
+                  Filled in from your business profile. Change it for this invoice only.
+                </span>
+              </span>
+              <ChevronDown className="w-5 h-5 shrink-0 details-chevron" aria-hidden="true" />
+            </summary>
+            <div className={`${s.grid2} mt-5`}>
+              {[
+                ["fromBusinessName", "Business name", "sm:col-span-2"],
+                ["fromEmail", "Email", ""],
+                ["fromPhone", "Phone", ""],
+                ["fromTaxId", "Tax ID (EIN or VAT)", "sm:col-span-2"],
+              ].map(([key, label, span]) => (
+                <div key={key} className={span}>
+                  <label className={s.label} htmlFor={key}>{label}</label>
+                  <input id={key} value={invoice[key] ?? ""} onChange={(e) => setField(key, e.target.value)} className={s.input} />
+                </div>
+              ))}
+              <div className="sm:col-span-2">
+                <label className={s.label} htmlFor="fromAddress">Address</label>
+                <textarea id="fromAddress" rows={2} value={invoice.fromAddress ?? ""} onChange={(e) => setField("fromAddress", e.target.value)} className={s.textarea} />
+              </div>
+            </div>
+            <div className="grid sm:grid-cols-3 gap-4 mt-6">
+              {[
+                ["logo", "Logo"],
+                ["stamp", "Company stamp"],
+                ["signature", "Signature"],
+              ].map(([kind, label]) => (
+                <ImageField key={kind} kind={kind} label={label} value={invoice[`${kind}DataUrl`]} onUpload={handleImageUpload} onRemove={removeImage} />
+              ))}
+            </div>
+            <div className={`${s.grid2} mt-4`}>
+              <div>
+                <label className={s.label} htmlFor="sig-name">Signed by</label>
+                <input id="sig-name" value={invoice.signatureName || ""} onChange={(e) => setField("signatureName", e.target.value)} placeholder="Your name" className={s.input} />
+              </div>
+              <div>
+                <label className={s.label} htmlFor="sig-title">Title</label>
+                <input id="sig-title" value={invoice.signatureTitle || ""} onChange={(e) => setField("signatureTitle", e.target.value)} placeholder="e.g. Director" className={s.input} />
+              </div>
+            </div>
+          </details>
+        </form>
+
+        <aside className={s.paperColumn} aria-label="Live preview">
+          <div className="xl:sticky xl:top-24">
+            <p className={s.paperCaption}>Live preview</p>
+            <InvoicePaper data={paper} aiFields={ai.fields} aiSource={ai.source} reveal={reveal} stampKey={stampKey} live compact />
           </div>
+        </aside>
+      </div>
+
+      {/* Mobile save bar */}
+      <div className={s.mobileBar}>
+        <div className="min-w-0">
+          <p className="m-0 text-xs text-ink-soft">Total</p>
+          <p className="m-0 font-display font-extrabold text-lg tabular truncate">{formatMoney(totals.total, invoice.currency)}</p>
         </div>
-      </div>{" "}
-      {/* end main grid */}
+        <button type="button" onClick={handlePreview} className={s.secondaryButton} aria-label="Preview">
+          <Eye className="w-4 h-4" aria-hidden="true" />
+        </button>
+        <button type="button" onClick={handleSave} disabled={saving} className={s.primaryButton}>
+          <Save className="w-4 h-4" aria-hidden="true" /> {saving ? "Saving…" : "Save"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function ImageField({ kind, label, value, onUpload, onRemove }) {
+  const inputId = `upload-${kind}`;
+  return (
+    <div>
+      <p className={s.label}>{label}</p>
+      <div className={s.imageBox}>
+        {value ? (
+          <img src={value} alt="" className="max-h-16 max-w-full object-contain" onError={(e) => (e.currentTarget.style.display = "none")} />
+        ) : (
+          <ImageOff className="w-6 h-6 text-ink-faint" aria-hidden="true" />
+        )}
+      </div>
+      <div className="flex gap-1.5 mt-2">
+        <label htmlFor={inputId} className={`${s.smallButton} cursor-pointer`}>
+          <Upload className="w-3.5 h-3.5" aria-hidden="true" /> {value ? "Change" : "Upload"}
+        </label>
+        <input id={inputId} type="file" accept="image/*" className="sr-only" onChange={(e) => onUpload(e.target.files?.[0], kind)} />
+        {value && (
+          <button type="button" onClick={() => onRemove(kind)} className={s.smallButton}>
+            Remove
+          </button>
+        )}
+      </div>
     </div>
   );
 }

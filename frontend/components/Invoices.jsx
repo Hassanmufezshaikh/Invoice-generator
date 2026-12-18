@@ -1,1055 +1,510 @@
 "use client";
 
-import React, { useMemo, useState, useEffect, useCallback } from "react";
-import { useRouter } from "next/navigation";
-import StatusBadge from "@/components/StatusBadge";
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Search, Sparkles, FilePlus2, CheckCircle2, MoreHorizontal, Eye, Pencil, Copy, Trash2, X } from "lucide-react";
 import AiInvoiceModal from "@/components/AiInvoiceModal";
-import GeminiIcon from "@/components/GeminiIcon";
-import { invoicesStyles } from "@/assets/dummyStyles";
-import { useAuth } from "@/context/AuthContext";
-import { apiFetch } from "@/lib/apiFetch";
+import DueChip from "@/components/DueChip";
+import { invoicesStyles as s } from "@/assets/dummyStyles";
+import { API_BASE, apiFetch } from "@/lib/api";
 import { setNavState } from "@/lib/navState";
+import { addDaysISO, daysFromToday, formatDate, formatMoney, isOutstanding, todayISO } from "@/lib/format";
+import { aiFieldsFrom, normalizeClient } from "@/lib/invoice";
+import { invoiceKey, invoicePath, useInvoiceActions } from "@/lib/useInvoiceActions";
+import { setStoredFlag } from "@/lib/storedFlag";
+import { useToast } from "@/components/fx/Toaster";
 
-const API_BASE = "http://localhost:4000";
+const FILTERS = [
+  { key: "all", label: "All" },
+  { key: "outstanding", label: "Waiting for payment" },
+  { key: "late", label: "Late" },
+  { key: "paid", label: "Paid" },
+  { key: "draft", label: "Drafts" },
+];
 
-/* ---------- helpers ---------- */
-/* ----------------- frontend-only: normalize image URLs ----------------- */
-function resolveImageUrl(url) {
-    if (!url) return null;
-    const s = String(url).trim();
+const SORTS = [
+  { key: "newest", label: "Newest first" },
+  { key: "due", label: "Due soonest" },
+  { key: "amount", label: "Largest amount" },
+  { key: "client", label: "Client A to Z" },
+];
 
-    // keep data/blobs as-is
-    if (s.startsWith("data:") || s.startsWith("blob:")) return s;
-
-    // absolute http(s)
-    if (/^https?:\/\//i.test(s)) {
-        try {
-            const parsed = new URL(s);
-            if (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1") {
-                // rewrite localhost -> API_BASE
-                const path =
-                    parsed.pathname + (parsed.search || "") + (parsed.hash || "");
-                return `${API_BASE.replace(/\/+$/, "")}${path}`;
-            }
-            return parsed.href;
-        } catch (e) {
-            // fall through to relative handling
-        }
-    }
-
-    // relative paths like "/uploads/..." or "uploads/..." -> prefix with API_BASE
-    return `${API_BASE.replace(/\/+$/, "")}/${s.replace(/^\/+/, "")}`;
+function amountOf(inv) {
+  return Number(inv.total ?? inv.amount ?? (inv.subtotal !== undefined ? inv.subtotal + (inv.tax ?? 0) : 0)) || 0;
 }
 
-function normalizeInvoiceFromServer(inv = {}) {
-    const id = inv.invoiceNumber || inv.id || inv._id || String(inv._id || "");
-    const amount =
-        inv.total ??
-        inv.amount ??
-        (inv.subtotal !== undefined ? inv.subtotal + (inv.tax ?? 0) : 0);
-    const status = inv.status ?? inv.statusLabel ?? "Draft";
-
-    // Resolve any image/url fields so frontend doesn't try to load localhost from deployed client
-    const logo = resolveImageUrl(
-        inv.logoDataUrl ?? inv.logoUrl ?? inv.logo ?? null
-    );
-    const stamp = resolveImageUrl(
-        inv.stampDataUrl ?? inv.stampUrl ?? inv.stamp ?? null
-    );
-    const signature = resolveImageUrl(
-        inv.signatureDataUrl ?? inv.signatureUrl ?? inv.signature ?? null
-    );
-
-    return {
-        ...inv,
-        id,
-        amount,
-        status,
-        // normalized image fields (safe for deployed frontend)
-        logo,
-        stamp,
-        signature,
-    };
+function isLate(inv) {
+  const st = String(inv.status || "").toLowerCase();
+  if (st === "overdue") return true;
+  return st === "unpaid" && (daysFromToday(inv.dueDate) ?? 0) < 0;
 }
 
-function normalizeClient(raw) {
-    if (!raw) return { name: "", email: "", address: "", phone: "" };
-    if (typeof raw === "string")
-        return { name: raw, email: "", address: "", phone: "" };
-    if (typeof raw === "object") {
-        return {
-            name: raw.name ?? raw.company ?? raw.client ?? "",
-            email: raw.email ?? raw.emailAddress ?? "",
-            address: raw.address ?? "",
-            phone: raw.phone ?? raw.contact ?? "",
-        };
-    }
-    return { name: "", email: "", address: "", phone: "" };
+function matchesFilter(inv, filter) {
+  const st = String(inv.status || "").toLowerCase();
+  if (filter === "outstanding") return isOutstanding(inv);
+  if (filter === "late") return isLate(inv);
+  if (filter === "paid") return st === "paid";
+  if (filter === "draft") return st === "draft";
+  return true;
 }
 
-function formatCurrency(amount = 0, currency = "USD") {
+function sortInvoices(arr, key) {
+  const by = {
+    newest: (a, b) => Date.parse(b.createdAt || b.issueDate || 0) - Date.parse(a.createdAt || a.issueDate || 0),
+    due: (a, b) => (Date.parse(a.dueDate) || Infinity) - (Date.parse(b.dueDate) || Infinity),
+    amount: (a, b) => amountOf(b) - amountOf(a),
+    client: (a, b) => normalizeClient(a.client).name.localeCompare(normalizeClient(b.client).name),
+  }[key];
+  return by ? [...arr].sort(by) : arr;
+}
+
+function InvoicesInner() {
+  const router = useRouter();
+  const params = useSearchParams();
+  const toast = useToast();
+
+  const [invoices, setInvoices] = useState([]);
+  const [hidden, setHidden] = useState(() => new Set()); // deleted, waiting out the Undo
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState("all");
+  const [sort, setSort] = useState("newest");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const [perPage, setPerPage] = useState(12);
+  const [page, setPage] = useState(1);
+  const [menuFor, setMenuFor] = useState(null);
+  const [justPaid, setJustPaid] = useState(null);
+
+  const [aiOpen, setAiOpen] = useState(() => params?.get("ai") === "1");
+
+  const fetchInvoices = useCallback(async () => {
     try {
-        if (currency === "USD") {
-            return new Intl.NumberFormat("en-US", {
-                style: "currency",
-                currency: "USD",
-            }).format(amount);
-        }
-        if (currency === "EUR") {
-            return new Intl.NumberFormat("en-US", {
-                style: "currency",
-                currency: "EUR",
-            }).format(amount);
-        }
-        return new Intl.NumberFormat("en-US", {
-            style: "currency",
-            currency,
-        }).format(amount);
+      const res = await apiFetch(`${API_BASE}/api/invoices`, { headers: { Accept: "application/json" } });
+      if (res.status === 401) {
+        router.push("/login?from=/app/invoices");
+        return;
+      }
+      if (!res.ok) throw new Error();
+      const json = await res.json().catch(() => null);
+      setInvoices(Array.isArray(json?.data) ? json.data : []);
+      setError("");
     } catch {
-        return `${currency} ${amount}`;
+      setError("We couldn't load your invoices. Check your connection and try again.");
+    } finally {
+      setLoading(false);
     }
-}
+  }, [router]);
 
-/* ---------- date formatting helper: MM/DD/YYYY (e.g. 12/07/2025) ---------- */
-function formatDate(dateInput) {
-    if (!dateInput) return "—";
-    const d = dateInput instanceof Date ? dateInput : new Date(String(dateInput));
-    if (Number.isNaN(d.getTime())) return "—";
-    const mm = String(d.getMonth() + 1).padStart(2, "0");
-    const dd = String(d.getDate()).padStart(2, "0");
-    const yyyy = d.getFullYear();
-    return `${mm}/${dd}/${yyyy}`;
-}
-
-/* icons (same as you had) */
-const SearchIcon = ({ className = "w-4 h-4" }) => (
-    <svg
-        className={className}
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-    >
-        <path d="M21 21l-4.35-4.35M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16z" />
-    </svg>
-);
-const SortIcon = ({ className = "w-4 h-4", direction = "asc" }) => (
-    <svg
-        className={`${className} ${direction === "desc" ? "rotate-180" : ""}`}
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-    >
-        <path d="M7 15l5 5 5-5M7 9l5-5 5 5" />
-    </svg>
-);
-const FilterIcon = ({ className = "w-4 h-4" }) => (
-    <svg
-        className={className}
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-    >
-        <path d="M22 3H2l8 9.46V19l4 2v-8.54L22 3z" />
-    </svg>
-);
-const PlusIcon = ({ className = "w-4 h-4" }) => (
-    <svg
-        className={className}
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-    >
-        <path d="M12 5v14m-7-7h14" />
-    </svg>
-);
-const EyeIcon = ({ className = "w-4 h-4" }) => (
-    <svg
-        className={className}
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-    >
-        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-        <circle cx="12" cy="12" r="3" />
-    </svg>
-);
-const ResetIcon = ({ className = "w-4 h-4" }) => (
-    <svg
-        className={className}
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-    >
-        <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-        <path d="M3 3v5h5" />
-    </svg>
-);
-
-/* Pagination component */
-function Pagination({ page, totalPages, onChange }) {
-    if (totalPages <= 1) return null;
-    const pages = [];
-    const start = Math.max(1, page - 2);
-    const end = Math.min(totalPages, start + 4);
-    for (let i = start; i <= end; i++) pages.push(i);
-    return (
-        <div className={invoicesStyles.pagination}>
-            <div className={invoicesStyles.paginationText}>
-                Page {page} of {totalPages}
-            </div>
-            <div className={invoicesStyles.paginationControls}>
-                <button
-                    type="button"
-                    onClick={() => onChange(Math.max(1, page - 1))}
-                    disabled={page === 1}
-                    className={invoicesStyles.paginationButton}
-                >
-                    Previous
-                </button>
-                <div className={invoicesStyles.paginationNumbers}>
-                    {pages.map((p) => (
-                        <button
-                            key={p}
-                            type="button"
-                            onClick={() => onChange(p)}
-                            className={`${invoicesStyles.paginationNumber} ${p === page
-                                    ? invoicesStyles.paginationNumberActive
-                                    : invoicesStyles.paginationNumberInactive
-                                }`}
-                        >
-                            {p}
-                        </button>
-                    ))}
-                </div>
-                <button
-                    type="button"
-                    onClick={() => onChange(Math.min(totalPages, page + 1))}
-                    disabled={page === totalPages}
-                    className={invoicesStyles.paginationButton}
-                >
-                    Next
-                </button>
-            </div>
-        </div>
-    );
-}
-
-/* ---------- Component ---------- */
-export default function InvoicesPage() {
-    const router = useRouter();
-    const { getToken, isSignedIn } = useAuth();
-
-    // helper to obtain token (with a forceRefresh retry)
-    const obtainToken = useCallback(async () => {
-        if (typeof getToken !== "function") return null;
-        try {
-            let token = await getToken({ template: "default" }).catch(() => null);
-            if (!token) {
-                token = await getToken({ forceRefresh: true }).catch(() => null);
-            }
-            return token;
-        } catch {
-            return null;
-        }
-    }, [getToken]);
-
-    const [allInvoices, setAllInvoices] = useState([]);
-    const [loading, setLoading] = useState(false);
-    const [error, setError] = useState(null);
-
-    // filters
-    const [search, setSearch] = useState("");
-    const [status, setStatus] = useState("all");
-    const [from, setFrom] = useState("");
-    const [to, setTo] = useState("");
-    const [perPage, setPerPage] = useState(6);
-
-    // sorting/pagination
-    const [sortBy, setSortBy] = useState({ key: "issueDate", dir: "desc" });
-    const [page, setPage] = useState(1);
-
-    // AI modal
-    const [aiOpen, setAiOpen] = useState(false);
-    const [aiLoading, setAiLoading] = useState(false);
-
-    // fetch invoices from backend (auth-aware)
-    const fetchInvoices = useCallback(async () => {
-        setLoading(true);
-        setError(null);
-        try {
-            const headers = { Accept: "application/json" };
-
-            const res = await apiFetch(`${API_BASE}/api/invoices`, {
-                method: "GET",
-                headers,
-            });
-            if (res.status === 401) {
-                setError("Unauthorized. Please sign in.");
-                setAllInvoices([]);
-                setLoading(false);
-                return;
-            }
-            if (!res.ok) {
-                const json = await res.json().catch(() => null);
-                throw new Error(json?.message || `Failed to fetch (${res.status})`);
-            }
-            const json = await res.json().catch(() => null);
-            const raw = Array.isArray(json?.data) ? json.data : json || [];
-            const mapped = raw.map(normalizeInvoiceFromServer);
-            setAllInvoices(mapped);
-        } catch (err) {
-            console.error("fetchInvoices error:", err);
-            setError(err?.message || "Failed to load invoices");
-            // keep existing list if any
-        } finally {
-            setLoading(false);
-        }
-    }, [obtainToken]);
-
-    useEffect(() => {
-        // load invoices on mount and whenever auth state changes
-        fetchInvoices();
-    }, [fetchInvoices, isSignedIn]);
-
-    // client-side filtering/sorting (same logic)
-    const filtered = useMemo(() => {
-        let arr = Array.isArray(allInvoices) ? allInvoices.slice() : [];
-
-        if (search.trim()) {
-            const q = search.toLowerCase();
-            arr = arr.filter((i) => {
-                const client = normalizeClient(i.client);
-                return (
-                    (client.name && client.name.toLowerCase().includes(q)) ||
-                    (i.id && i.id.toLowerCase().includes(q)) ||
-                    String(i.email || "")
-                        .toLowerCase()
-                        .includes(q) ||
-                    String(i.company || "")
-                        .toLowerCase()
-                        .includes(q)
-                );
-            });
-        }
-
-        if (status !== "all")
-            arr = arr.filter(
-                (i) =>
-                    (i.status || "").toString().toLowerCase() ===
-                    status.toString().toLowerCase()
-            );
-
-        if (from || to) {
-            arr = arr.filter((i) => {
-                const d = new Date(i.issueDate || i.date || i.createdAt).setHours(
-                    0,
-                    0,
-                    0,
-                    0
-                );
-                if (from) {
-                    const f = new Date(from).setHours(0, 0, 0, 0);
-                    if (d < f) return false;
-                }
-                if (to) {
-                    const t = new Date(to).setHours(23, 59, 59, 999);
-                    if (d > t) return false;
-                }
-                return true;
-            });
-        }
-
-        arr.sort((a, b) => {
-            const ak = a[sortBy.key];
-            const bk = b[sortBy.key];
-
-            if (typeof ak === "number" && typeof bk === "number")
-                return sortBy.dir === "asc" ? ak - bk : bk - ak;
-
-            const ad = Date.parse(ak || a.issueDate || a.dueDate || "");
-            const bd = Date.parse(bk || b.issueDate || b.dueDate || "");
-            if (!isNaN(ad) && !isNaN(bd))
-                return sortBy.dir === "asc" ? ad - bd : bd - ad;
-
-            const as = (ak || "").toString().toLowerCase();
-            const bs = (bk || "").toString().toLowerCase();
-            if (as < bs) return sortBy.dir === "asc" ? -1 : 1;
-            if (as > bs) return sortBy.dir === "asc" ? 1 : -1;
-            return 0;
-        });
-
-        return arr;
-    }, [allInvoices, search, status, from, to, sortBy]);
-
-    const totalPages = Math.max(1, Math.ceil(filtered.length / perPage));
-    const startIndex = (page - 1) * perPage;
-    const pageData = filtered.slice(startIndex, startIndex + perPage);
-
-    useEffect(() => {
-        if (page > totalPages) setPage(1);
-    }, [totalPages]);
-
-    function handleSort(key) {
-        setSortBy((s) =>
-            s.key === key
-                ? { key, dir: s.dir === "asc" ? "desc" : "asc" }
-                : { key, dir: "asc" }
-        );
-    }
-
-    function openInvoice(inv) {
-        const found = allInvoices.find((x) => x && x.id === inv.id) || inv;
-        setNavState(inv.id, found);
-        router.push(`/app/invoices/${inv.id}/preview`);
-    }
-
-    // delete invoice (backend)
-    async function handleDeleteInvoice(inv) {
-        if (!inv?.id) return;
-        if (!confirm(`Delete invoice ${inv.id}? This cannot be undone.`)) return;
-        try {
-            const token = await obtainToken();
-            if (!token) {
-                alert("Delete requires authentication. Please sign in.");
-                router.push("/login");
-                return;
-            }
-            const res = await apiFetch(
-                `${API_BASE}/api/invoices/${encodeURIComponent(inv.id)}`,
-                {
-                    method: "DELETE",
-                }
-            );
-            if (res.status === 401) {
-                alert("Unauthorized. Please sign in.");
-                router.push("/login");
-                return;
-            }
-            if (!res.ok) {
-                const json = await res.json().catch(() => null);
-                throw new Error(json?.message || `Delete failed (${res.status})`);
-            }
-            await fetchInvoices();
-            alert("Invoice deleted.");
-        } catch (err) {
-            console.error("deleteInvoice error:", err);
-            alert(err?.message || "Failed to delete invoice.");
-        }
-    }
-
-    // AI flow: call AI -> create invoice on backend (requires auth).
-    // NOTE: If the AI provider returns quota/429 (or any non-ok), this function throws
-    // an Error with a readable message — the modal will display it.
-    async function handleGenerateFromAI(rawText) {
-        setAiLoading(true);
-        try {
-            // Prefer server-side AI if available
-            if (API_BASE) {
-                const aiRes = await apiFetch(`${API_BASE}/api/ai/generate`, {
-                    method: "POST",
-                    headers: {
-                        "Content-Type": "application/json",
-                    },
-                    body: JSON.stringify({ prompt: rawText }),
-                });
-
-                const bodyText = await aiRes.text().catch(() => null);
-
-                // try parse JSON if possible
-                let bodyJson = null;
-                try {
-                    bodyJson = bodyText ? JSON.parse(bodyText) : null;
-                } catch (e) {
-                    bodyJson = null;
-                }
-
-                // if server returned an error status: surface clear message (esp. 429/quota)
-                if (!aiRes.ok) {
-                    const serverMessage =
-                        (bodyJson &&
-                            [bodyJson.message, bodyJson.detail].filter(Boolean).join(" ")) ||
-                        `AI generate failed (${aiRes.status})`;
-
-                    if (
-                        aiRes.status === 429 ||
-                        /quota|exhausted|resource_exhausted/i.test(serverMessage)
-                    ) {
-                        // explicit quota message
-                        throw new Error(`AI provider quota/exhausted: ${serverMessage}`);
-                    }
-
-                    // Other server errors
-                    throw new Error(serverMessage);
-                }
-
-                // OK - parse AI invoice
-                const aiJson =
-                    bodyJson ||
-                    (await (async () => {
-                        try {
-                            return JSON.parse(bodyText || "");
-                        } catch {
-                            return null;
-                        }
-                    })());
-
-                const aiInvoice = aiJson?.data || aiJson;
-                if (!aiInvoice || typeof aiInvoice !== "object") {
-                    throw new Error("AI returned no invoice data (unexpected response).");
-                }
-                // Let the server assign a unique invoice number; an AI-made one can collide (409).
-                const { invoiceNumber: _ignored, ...invoiceToSave } = aiInvoice;
-
-                // Now send to create invoice endpoint (backend) if we have token (requires auth)
-                const tokenForCreate = await obtainToken();
-                if (tokenForCreate) {
-                    const createRes = await apiFetch(`${API_BASE}/api/invoices`, {
-                        method: "POST",
-                        headers: {
-                            "Content-Type": "application/json",
-                        },
-                        body: JSON.stringify(invoiceToSave),
-                    });
-
-                    if (!createRes.ok) {
-                        const errText = await createRes.text().catch(() => null);
-                        let errJson = null;
-                        try {
-                            errJson = errText ? JSON.parse(errText) : null;
-                        } catch { }
-                        const errMsg =
-                            (errJson && (errJson.message || errJson.detail)) ||
-                            errText ||
-                            `Create failed (${createRes.status})`;
-                        // Throw so AiInvoiceModal shows the message instead of silently staying open.
-                        throw new Error(`Couldn't save the AI invoice: ${errMsg}`);
-                    }
-
-                    const createJson = await createRes.json().catch(() => null);
-                    const saved = normalizeInvoiceFromServer(
-                        createJson?.data || createJson
-                    );
-                    await fetchInvoices();
-                    setAiOpen(false);
-                    setNavState(saved.id, saved);
-                    router.push(`/app/invoices/${saved.id}/edit`);
-                    return;
-                } else {
-                    // no token: creation requires sign-in
-                    throw new Error(
-                        "Creating invoice requires sign-in. Please sign in to save the AI-generated invoice."
-                    );
-                }
-            }
-
-            // If API_BASE not configured, fallback to UI-only creation (unchanged)
-            const newId = `INV-${Math.floor(Math.random() * 900000) + 1000}`;
-            const firstLine =
-                (rawText || "")
-                    .split(/\r?\n/)
-                    .map((l) => l.trim())
-                    .find(Boolean) || "";
-            const clientPlaceholder = firstLine.length
-                ? firstLine.length > 60
-                    ? firstLine.slice(0, 57) + "..."
-                    : firstLine
-                : "";
-
-            const newInvoice = {
-                id: newId,
-                invoiceNumber: newId,
-                issueDate: new Date().toISOString().slice(0, 10),
-                dueDate: "",
-                client: clientPlaceholder || "",
-                items: [],
-                currency: "USD",
-                status: "Draft",
-                notes: "",
-                taxPercent: 18,
-                aiSource: rawText,
-            };
-
-            setAllInvoices((prev) => [newInvoice, ...(prev || [])]);
-            setAiOpen(false);
-            setNavState(newId, newInvoice);
-            router.push(`/app/invoices/${newId}/edit`);
-        } finally {
-            setAiLoading(false);
-        }
-    }
-
-    // Helper: client initial
-    const getClientInitial = (client) => {
-        const c = normalizeClient(client);
-        return c.name ? c.name.charAt(0).toUpperCase() : "C";
+  useEffect(() => {
+    // The fetch resolves later; state is only set in its callbacks.
+    let cancelled = false;
+    Promise.resolve().then(() => !cancelled && fetchInvoices());
+    const onChanged = () => fetchInvoices();
+    window.addEventListener("invoices:changed", onChanged);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("invoices:changed", onChanged);
     };
+  }, [fetchInvoices]);
 
-    return (
-        <div className={invoicesStyles.pageContainer}>
-            {/* Header */}
-            <div className={invoicesStyles.headerContainer}>
-                <div>
-                    <h1 className={invoicesStyles.headerTitle}>Invoice Management</h1>
-                    <p className={invoicesStyles.headerSubtitle}>
-                        Search, filter, and manage your invoices with powerful AI tools
-                    </p>
-                </div>
+  // Drop ?ai=1 once the modal is open, so a reload doesn't reopen it.
+  useEffect(() => {
+    if (params?.get("ai") === "1") router.replace("/app/invoices");
+  }, [params, router]);
 
-                <div className={invoicesStyles.headerActions}>
-                    <button
-                        type="button"
-                        onClick={() => setAiOpen(true)}
-                        className={invoicesStyles.aiButton}
-                    >
-                        <GeminiIcon className="w-6 h-6 group-hover:scale-110 transition-transform flex-none" />
-                        Create with AI
-                    </button>
+  // Close the row menu on outside click / Escape.
+  useEffect(() => {
+    if (!menuFor) return undefined;
+    const close = (e) => {
+      if (e.type === "keydown" && e.key !== "Escape") return;
+      if (e.type === "mousedown" && e.target.closest?.("[data-row-menu]")) return;
+      setMenuFor(null);
+    };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", close);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", close);
+    };
+  }, [menuFor]);
 
-                    <button
-                        type="button"
-                        onClick={() => router.push("/app/create-invoice")}
-                        className={invoicesStyles.createButton}
-                    >
-                        <PlusIcon className="w-4 h-4" />
-                        Create Invoice
-                    </button>
-                </div>
-            </div>
+  const { setStatus, deleteWithUndo } = useInvoiceActions({ onChange: fetchInvoices });
 
-            {/* Error banner */}
-            {error && (
-                <div
-                    style={{
-                        padding: 12,
-                        background: "#fff4f4",
-                        color: "#7f1d1d",
-                        borderRadius: 6,
-                        marginBottom: 12,
-                    }}
-                >
-                    <div
-                        style={{
-                            display: "flex",
-                            justifyContent: "space-between",
-                            alignItems: "center",
-                        }}
-                    >
-                        <div>{error}</div>
-                        <div style={{ display: "flex", gap: 8 }}>
-                            <button
-                                type="button"
-                                onClick={() => fetchInvoices()}
-                                style={{
-                                    padding: "6px 10px",
-                                    background: "#efefef",
-                                    borderRadius: 4,
-                                }}
-                            >
-                                Retry
-                            </button>
-                            {String(error).toLowerCase().includes("unauthorized") && (
-                                <button
-                                    type="button"
-                                    onClick={() => router.push("/login")}
-                                    style={{
-                                        padding: "6px 10px",
-                                        background: "#111827",
-                                        color: "white",
-                                        borderRadius: 4,
-                                    }}
-                                >
-                                    Sign in
-                                </button>
-                            )}
-                        </div>
-                    </div>
-                </div>
-            )}
+  const visible = useMemo(() => invoices.filter((inv) => !hidden.has(invoiceKey(inv))), [invoices, hidden]);
 
-            {/* Stats */}
-            <div className={invoicesStyles.statsGrid}>
-                <div className={invoicesStyles.statCard}>
-                    <div className={invoicesStyles.statValue}>{allInvoices.length}</div>
-                    <div className={invoicesStyles.statLabel}>Total Invoices</div>
-                </div>
-                <div className={invoicesStyles.statCard}>
-                    <div className={invoicesStyles.statValue}>
-                        {
-                            allInvoices.filter(
-                                (inv) => (inv.status || "").toString().toLowerCase() === "paid"
-                            ).length
-                        }
-                    </div>
-                    <div className={invoicesStyles.statLabel}>Paid</div>
-                </div>
-                <div className={invoicesStyles.statCard}>
-                    <div className={invoicesStyles.statValue}>
-                        {
-                            allInvoices.filter((inv) =>
-                                ["unpaid", "overdue"].includes(
-                                    (inv.status || "").toString().toLowerCase()
-                                )
-                            ).length
-                        }
-                    </div>
-                    <div className={invoicesStyles.statLabel}>Unpaid</div>
-                </div>
-                <div className={invoicesStyles.statCard}>
-                    <div className={invoicesStyles.statValue}>
-                        {
-                            allInvoices.filter(
-                                (inv) => (inv.status || "").toString().toLowerCase() === "draft"
-                            ).length
-                        }
-                    </div>
-                    <div className={invoicesStyles.statLabel}>Drafts</div>
-                </div>
-            </div>
+  const counts = useMemo(() => Object.fromEntries(FILTERS.map((f) => [f.key, visible.filter((i) => matchesFilter(i, f.key)).length])), [visible]);
 
-            {/* Filters */}
-            <div className={invoicesStyles.filtersCard}>
-                <div className={invoicesStyles.filtersHeader}>
-                    <div className={invoicesStyles.filtersHeaderLeft}>
-                        <div className={invoicesStyles.filtersIconContainer}>
-                            <FilterIcon className="w-5 h-5" />
-                        </div>
-                        <h2 className={invoicesStyles.filtersTitle}>Filters & Search</h2>
-                    </div>
-                    <div className={invoicesStyles.filtersCount}>
-                        Showing{" "}
-                        <span className={invoicesStyles.filtersCountNumber}>
-                            {filtered.length}
-                        </span>{" "}
-                        of {allInvoices.length} invoices
-                    </div>
-                </div>
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const fromD = from ? Date.parse(from) : null;
+    const toD = to ? Date.parse(to) + 86399999 : null;
+    const arr = visible.filter((inv) => {
+      if (!matchesFilter(inv, filter)) return false;
+      if (q) {
+        const c = normalizeClient(inv.client);
+        const hay = [c.name, c.email, inv.invoiceNumber].join(" ").toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      const d = Date.parse(inv.issueDate || inv.createdAt || "");
+      if (fromD && !(d >= fromD)) return false;
+      if (toD && !(d <= toD)) return false;
+      return true;
+    });
+    return sortInvoices(arr, sort);
+  }, [visible, search, filter, from, to, sort]);
 
-                <div className={invoicesStyles.filtersGrid}>
-                    <div className={invoicesStyles.searchContainer}>
-                        <label
-                            htmlFor="invoice-search"
-                            className={invoicesStyles.filterLabel}
-                        >
-                            Search Invoices
-                        </label>
-                        <div className={invoicesStyles.searchInputContainer}>
-                            <div className={invoicesStyles.searchIcon}>
-                                <SearchIcon className="w-5 h-5 text-gray-400" />
-                            </div>
-                            <input
-                                id="invoice-search"
-                                name="search"
-                                value={search}
-                                onChange={(e) => {
-                                    setSearch(e.target.value);
-                                    setPage(1);
-                                }}
-                                onKeyDown={(e) => e.key === "Enter" && setPage(1)}
-                                placeholder="Search by client, invoice ID, email..."
-                                className={invoicesStyles.searchInput}
-                            />
-                        </div>
-                    </div>
+  const totalPages = Math.max(1, Math.ceil(filtered.length / perPage));
+  const safePage = Math.min(page, totalPages);
+  const pageData = filtered.slice((safePage - 1) * perPage, safePage * perPage);
+  const filtersOn = search || filter !== "all" || from || to;
 
-                    <div>
-                        <label
-                            htmlFor="status-filter"
-                            className={invoicesStyles.filterLabel}
-                        >
-                            Status
-                        </label>
-                        <select
-                            id="status-filter"
-                            value={status}
-                            onChange={(e) => {
-                                setStatus(e.target.value);
-                                setPage(1);
-                            }}
-                            className={invoicesStyles.selectInput}
-                        >
-                            <option value="all">All Status</option>
-                            <option value="Paid">Paid</option>
-                            <option value="Unpaid">Unpaid</option>
-                            <option value="Overdue">Overdue</option>
-                            <option value="Draft">Draft</option>
-                        </select>
-                    </div>
+  const resetFilters = () => {
+    setSearch("");
+    setFilter("all");
+    setFrom("");
+    setTo("");
+    setPage(1);
+  };
 
-                    <div className={invoicesStyles.dateRangeContainer}>
-                        <label className={invoicesStyles.filterLabel}>Date Range</label>
-                        <div className={invoicesStyles.dateRangeFlex}>
-                            <input
-                                id="from-date"
-                                name="from"
-                                type="date"
-                                value={from}
-                                onChange={(e) => {
-                                    setFrom(e.target.value);
-                                    setPage(1);
-                                }}
-                                className={invoicesStyles.dateInput}
-                                aria-label="Start date"
-                            />
-                            <div className={invoicesStyles.dateSeparator}>
-                                <span className={invoicesStyles.dateSeparatorText}>to</span>
-                            </div>
-                            <input
-                                id="to-date"
-                                name="to"
-                                type="date"
-                                value={to}
-                                onChange={(e) => {
-                                    setTo(e.target.value);
-                                    setPage(1);
-                                }}
-                                className={invoicesStyles.dateInput}
-                                aria-label="End date"
-                            />
-                        </div>
-                    </div>
-                </div>
+  const patchLocal = (inv, status) => setInvoices((list) => list.map((x) => (invoiceKey(x) === invoiceKey(inv) ? { ...x, status } : x)));
 
-                <div className={invoicesStyles.filtersFooter}>
-                    <div className={invoicesStyles.perPageContainer}>
-                        <label htmlFor="per-page" className={invoicesStyles.perPageLabel}>
-                            Show
-                        </label>
-                        <select
-                            id="per-page"
-                            value={perPage}
-                            onChange={(e) => {
-                                setPerPage(Number(e.target.value));
-                                setPage(1);
-                            }}
-                            className={invoicesStyles.perPageSelect}
-                        >
-                            <option value={6}>6 per page</option>
-                            <option value={10}>10 per page</option>
-                            <option value={20}>20 per page</option>
-                        </select>
-                    </div>
+  function markPaid(inv, e) {
+    const r = e?.currentTarget?.getBoundingClientRect();
+    setJustPaid(invoiceKey(inv));
+    setStatus(inv, "paid", { apply: (st) => patchLocal(inv, st), point: r ? { x: r.left + r.width / 2, y: r.top } : undefined });
+  }
 
-                    <div style={{ display: "flex", gap: 8 }}>
-                        <button
-                            type="button"
-                            onClick={() => {
-                                setSearch("");
-                                setStatus("all");
-                                setFrom("");
-                                setTo("");
-                                setPage(1);
-                            }}
-                            className={invoicesStyles.resetButton}
-                        >
-                            <ResetIcon className="w-4 h-4" /> Reset Filters
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => fetchInvoices()}
-                            className={invoicesStyles.resetButton}
-                        >
-                            Refresh
-                        </button>
-                    </div>
-                </div>
-            </div>
+  function remove(inv) {
+    setMenuFor(null);
+    deleteWithUndo(inv, {
+      hide: (on) =>
+        setHidden((set) => {
+          const next = new Set(set);
+          if (on) next.add(invoiceKey(inv));
+          else next.delete(invoiceKey(inv));
+          return next;
+        }),
+    });
+  }
 
-            {/* Table */}
-            <div className={invoicesStyles.tableCard}>
-                <div className={invoicesStyles.tableHeader}>
-                    <div className={invoicesStyles.tableHeaderContent}>
-                        <div>
-                            <h3 className={invoicesStyles.tableTitle}>All Invoices</h3>
-                            <p className={invoicesStyles.tableSubtitle}>
-                                Sorted by{" "}
-                                <span className={invoicesStyles.tableSubtitleBold}>
-                                    {sortBy.key}
-                                </span>{" "}
-                                ·{" "}
-                                <span className={invoicesStyles.tableSubtitleBold}>
-                                    {sortBy.dir === "asc" ? "Ascending" : "Descending"}
-                                </span>
-                            </p>
-                        </div>
-                    </div>
-                </div>
+  function billAgain(inv) {
+    setMenuFor(null);
+    const issue = todayISO();
+    const term = (() => {
+      const d = Math.round((Date.parse(inv.dueDate) - Date.parse(inv.issueDate)) / 86400000);
+      return Number.isFinite(d) && d > 0 ? d : 14;
+    })();
+    setNavState("new", {
+      client: normalizeClient(inv.client),
+      items: (inv.items || []).map((it) => ({ description: it.description, qty: it.qty, unitPrice: it.unitPrice })),
+      currency: inv.currency,
+      taxPercent: inv.taxPercent,
+      notes: inv.notes || "",
+      issueDate: issue,
+      dueDate: addDaysISO(issue, term),
+      status: "draft",
+    });
+    toast({ message: `Copied ${inv.invoiceNumber} with fresh dates.`, tone: "info", duration: 3000 });
+    router.push("/app/create-invoice");
+  }
 
-                <div className={invoicesStyles.tableContainer}>
-                    <table className={invoicesStyles.table}>
-                        <thead>
-                            <tr className={invoicesStyles.tableHead}>
-                                <th
-                                    onClick={() => handleSort("client")}
-                                    className={invoicesStyles.tableHeaderCell}
-                                >
-                                    <div className={invoicesStyles.tableHeaderContent}>
-                                        Client{" "}
-                                        <SortIcon
-                                            direction={sortBy.key === "client" ? sortBy.dir : "asc"}
-                                        />
-                                    </div>
-                                </th>
-                                <th
-                                    onClick={() => handleSort("amount")}
-                                    className={invoicesStyles.tableHeaderCell}
-                                >
-                                    <div className={invoicesStyles.tableHeaderContent}>
-                                        Amount{" "}
-                                        <SortIcon
-                                            direction={sortBy.key === "amount" ? sortBy.dir : "asc"}
-                                        />
-                                    </div>
-                                </th>
-                                <th
-                                    onClick={() => handleSort("status")}
-                                    className={invoicesStyles.tableHeaderCell}
-                                >
-                                    <div className={invoicesStyles.tableHeaderContent}>
-                                        Status{" "}
-                                        <SortIcon
-                                            direction={sortBy.key === "status" ? sortBy.dir : "asc"}
-                                        />
-                                    </div>
-                                </th>
-                                <th
-                                    onClick={() => handleSort("dueDate")}
-                                    className={invoicesStyles.tableHeaderCell}
-                                >
-                                    <div className={invoicesStyles.tableHeaderContent}>
-                                        Due Date{" "}
-                                        <SortIcon
-                                            direction={sortBy.key === "dueDate" ? sortBy.dir : "asc"}
-                                        />
-                                    </div>
-                                </th>
-                                <th className={invoicesStyles.tableHeaderCellRight}>Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody className={invoicesStyles.tableBody}>
-                            {pageData.map((inv) => {
-                                const client = normalizeClient(inv.client);
-                                const clientInitial = getClientInitial(inv.client);
-                                return (
-                                    <tr key={inv.id} className={invoicesStyles.tableRow}>
-                                        <td className={invoicesStyles.clientCell}>
-                                            <div className={invoicesStyles.clientContainer}>
-                                                <div className={invoicesStyles.clientAvatar}>
-                                                    {clientInitial}
-                                                </div>
-                                                <div>
-                                                    <div className={invoicesStyles.clientInfo}>
-                                                        {client.name || inv.company || inv.id}
-                                                    </div>
-                                                    <div className={invoicesStyles.clientId}>
-                                                        {inv.id}
-                                                    </div>
-                                                    <div className={invoicesStyles.clientEmail}>
-                                                        {client.email || inv.email}
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </td>
-                                        <td className={invoicesStyles.amountCell}>
-                                            {formatCurrency(inv.amount || 0, inv.currency)}
-                                        </td>
-                                        <td className={invoicesStyles.statusCell}>
-                                            <StatusBadge
-                                                status={inv.status}
-                                                size="default"
-                                                showIcon
-                                            />
-                                        </td>
-                                        <td className={invoicesStyles.dateCell}>
-                                            {inv.dueDate ? formatDate(inv.dueDate) : "—"}
-                                        </td>
-                                        <td className={invoicesStyles.actionsCell}>
-                                            <div className={invoicesStyles.actionsContainer}>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => openInvoice(inv)}
-                                                    className={invoicesStyles.viewButton}
-                                                >
-                                                    <EyeIcon className={invoicesStyles.buttonIcon} /> View
-                                                </button>
+  const href = (inv) => invoicePath(inv);
 
-                                                <button
-                                                    type="button"
-                                                    onClick={() => handleDeleteInvoice(inv)}
-                                                    className={invoicesStyles.sendButton}
-                                                    title="Delete invoice"
-                                                    style={{
-                                                        background: "#ffefef",
-                                                        color: "#b91c1c",
-                                                        borderColor: "#fca5a5",
-                                                    }}
-                                                >
-                                                    Delete
-                                                </button>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                );
-                            })}
-                            {pageData.length === 0 && !loading && (
-                                <tr>
-                                    <td colSpan="5" className={invoicesStyles.emptyState}>
-                                        <div className={invoicesStyles.emptyStateText}>
-                                            <div className={invoicesStyles.emptyStateIconContainer}>
-                                                <SearchIcon className={invoicesStyles.emptyStateIcon} />
-                                            </div>
-                                            <div className={invoicesStyles.emptyStateTitle}>
-                                                No invoices found
-                                            </div>
-                                            <p className={invoicesStyles.emptyStateMessage}>
-                                                Try adjusting your search filters or create a new
-                                                invoice to get started.
-                                            </p>
-                                            <button
-                                                type="button"
-                                                onClick={() => router.push("/app/create-invoice")}
-                                                className={invoicesStyles.emptyStateAction}
-                                            >
-                                                Create your first invoice
-                                            </button>
-                                        </div>
-                                    </td>
-                                </tr>
-                            )}
-                            {loading && (
-                                <tr>
-                                    <td colSpan="5" style={{ padding: 40, textAlign: "center" }}>
-                                        Loading invoices...
-                                    </td>
-                                </tr>
-                            )}
-                        </tbody>
-                    </table>
-                </div>
+  // AI: generate -> save -> open the editor with the AI-filled fields highlighted.
+  async function handleGenerateFromAI(rawText) {
+    const aiRes = await apiFetch(`${API_BASE}/api/ai/generate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ prompt: rawText }),
+    });
+    const bodyJson = await aiRes.json().catch(() => null);
+    if (!aiRes.ok) {
+      const msg = [bodyJson?.message, bodyJson?.detail].filter(Boolean).join(" ") || `The AI couldn't make an invoice (error ${aiRes.status}).`;
+      if (aiRes.status === 429 || /quota|exhausted|resource_exhausted/i.test(msg)) throw new Error(`AI provider quota/exhausted: ${msg}`);
+      throw new Error(msg);
+    }
+    const aiInvoice = bodyJson?.data || bodyJson;
+    if (!aiInvoice || typeof aiInvoice !== "object") throw new Error("The AI didn't return an invoice. Try describing the work again.");
 
-                {pageData.length > 0 && (
-                    <div className={invoicesStyles.paginationContainer}>
-                        <Pagination
-                            page={page}
-                            totalPages={totalPages}
-                            onChange={(p) => setPage(p)}
-                        />
-                    </div>
-                )}
-            </div>
+    // Let the server assign a unique invoice number; an AI-made one can collide (409).
+    const { invoiceNumber: _ignored, ...invoiceToSave } = aiInvoice;
+    const createRes = await apiFetch(`${API_BASE}/api/invoices`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(invoiceToSave),
+    });
+    const createJson = await createRes.json().catch(() => null);
+    if (!createRes.ok) throw new Error(`Couldn't save the AI invoice: ${createJson?.message || `error ${createRes.status}`}`);
 
-            {/* AI modal */}
-            <AiInvoiceModal
-                open={aiOpen}
-                onClose={() => setAiOpen(false)}
-                onGenerate={handleGenerateFromAI}
-                initialText=""
-            />
+    const saved = createJson?.data || {};
+    setStoredFlag("pti_tried_ai", true); // ticks the welcome checklist
+    const key = saved.invoiceNumber || saved._id;
+    setNavState(key, { ...saved, _ai: { fields: aiFieldsFrom(aiInvoice), source: rawText } });
+    setAiOpen(false);
+    router.push(`/app/invoices/${encodeURIComponent(key)}/edit`);
+  }
+
+  return (
+    <div>
+      <div className={s.header}>
+        <div>
+          <h1 className={s.title}>Invoices</h1>
+          <p className={s.subtitle}>
+            {visible.length
+              ? `${visible.length} invoice${visible.length === 1 ? "" : "s"}, ${counts.outstanding} waiting for payment`
+              : "Everything you've billed, in one place."}
+          </p>
         </div>
-    );
+        <div className="flex gap-2">
+          <button type="button" onClick={() => setAiOpen(true)} className={s.secondaryButton}>
+            <Sparkles className="w-4 h-4 text-ultra" aria-hidden="true" /> Create with AI
+          </button>
+          <Link href="/app/create-invoice" className={s.primaryButton}>
+            <FilePlus2 className="w-4 h-4" aria-hidden="true" /> New invoice
+          </Link>
+        </div>
+      </div>
+
+      {/* Filters */}
+      <div className={s.toolbar}>
+        <div className={s.chips} role="group" aria-label="Show">
+          {FILTERS.map((f) => (
+            <button
+              key={f.key}
+              type="button"
+              aria-pressed={filter === f.key}
+              onClick={() => {
+                setFilter(f.key);
+                setPage(1);
+              }}
+              className={`${s.chip} ${filter === f.key ? s.chipOn : s.chipOff}`}
+            >
+              {f.label}
+              <span className={s.chipCount}>{counts[f.key] ?? 0}</span>
+            </button>
+          ))}
+        </div>
+        <div className={s.toolbarRow}>
+          <div className={s.searchWrap}>
+            <Search className="w-4 h-4 text-ink-soft absolute left-3.5 top-1/2 -translate-y-1/2" aria-hidden="true" />
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
+              placeholder="Search by client or number"
+              className={s.searchInput}
+              aria-label="Search invoices by client or number"
+            />
+          </div>
+          <label className={s.inlineField}>
+            <span className="sr-only">Sort</span>
+            <select value={sort} onChange={(e) => setSort(e.target.value)} className={s.select} aria-label="Sort invoices">
+              {SORTS.map((o) => (
+                <option key={o.key} value={o.key}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className={s.dateRange}>
+            <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className={s.dateInput} aria-label="Issued from" />
+            <span className="text-ink-soft text-sm">to</span>
+            <input type="date" value={to} onChange={(e) => setTo(e.target.value)} className={s.dateInput} aria-label="Issued until" />
+          </div>
+          {filtersOn && (
+            <button type="button" onClick={resetFilters} className={s.clearButton}>
+              <X className="w-4 h-4" aria-hidden="true" /> Clear
+            </button>
+          )}
+        </div>
+      </div>
+
+      {error && (
+        <div className={s.error} role="alert">
+          <p className="m-0">{error}</p>
+          <button type="button" onClick={fetchInvoices} className={s.secondaryButton}>
+            Try again
+          </button>
+        </div>
+      )}
+
+      {loading ? (
+        <div className="flex flex-col gap-2" aria-busy="true">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="paper h-[76px] animate-pulse" />
+          ))}
+        </div>
+      ) : visible.length === 0 && !error ? (
+        <EmptyState onAi={() => setAiOpen(true)} />
+      ) : filtered.length === 0 ? (
+        <div className="paper p-10 text-center">
+          <p className="m-0 text-lg font-bold">No invoices match.</p>
+          <p className="m-0 mt-1 text-ink-soft">Try another search, or clear the filters.</p>
+          <button type="button" onClick={resetFilters} className={`${s.secondaryButton} mt-5`}>
+            Clear filters
+          </button>
+        </div>
+      ) : (
+        <ul className="list-none m-0 p-0 flex flex-col gap-2" aria-label="Invoices">
+          {pageData.map((inv) => {
+            const c = normalizeClient(inv.client);
+            const key = invoiceKey(inv);
+            const outstanding = isOutstanding(inv) || String(inv.status).toLowerCase() === "draft";
+            return (
+              <li key={key} className={s.row}>
+                <Link href={href(inv)} className={s.rowMain}>
+                  <span className={s.avatar} aria-hidden="true">
+                    {(c.name || "?").charAt(0).toUpperCase()}
+                  </span>
+                  <span className="min-w-0">
+                    <span className={s.client}>{c.name || "No client name"}</span>
+                    <span className={s.meta}>
+                      {inv.invoiceNumber}
+                      {inv.issueDate ? `, issued ${formatDate(inv.issueDate, { day: "numeric", month: "short" })}` : ""}
+                    </span>
+                  </span>
+                </Link>
+                <span className={s.rowDue}>
+                  <DueChip dueDate={inv.dueDate} status={inv.status} className={justPaid === key && String(inv.status) === "paid" ? "stamp-thump" : ""} />
+                </span>
+                <span className={s.amount}>{formatMoney(amountOf(inv), inv.currency)}</span>
+                <span className={s.rowActions}>
+                  {outstanding && String(inv.status).toLowerCase() !== "draft" ? (
+                    <button
+                      type="button"
+                      onClick={(e) => markPaid(inv, e)}
+                      className={s.paidButton}
+                      aria-label={`Mark ${inv.invoiceNumber} paid`}
+                      title="Mark paid"
+                    >
+                      <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+                      <span className="hidden xl:inline" aria-hidden="true">Mark paid</span>
+                    </button>
+                  ) : (
+                    <span className="hidden lg:block w-10 xl:w-[118px]" />
+                  )}
+                  <span className="relative" data-row-menu>
+                    <button
+                      type="button"
+                      onClick={() => setMenuFor(menuFor === key ? null : key)}
+                      aria-expanded={menuFor === key}
+                      aria-haspopup="menu"
+                      aria-label={`More for ${inv.invoiceNumber}`}
+                      className={s.iconButton}
+                    >
+                      <MoreHorizontal className="w-5 h-5" aria-hidden="true" />
+                    </button>
+                    {menuFor === key && (
+                      <span role="menu" className={s.menu}>
+                        <Link role="menuitem" href={href(inv)} className={s.menuItem}>
+                          <Eye className="w-4 h-4" aria-hidden="true" /> Open
+                        </Link>
+                        <Link role="menuitem" href={invoicePath(inv, "/edit")} className={s.menuItem}>
+                          <Pencil className="w-4 h-4" aria-hidden="true" /> Edit
+                        </Link>
+                        <button role="menuitem" type="button" onClick={() => billAgain(inv)} className={s.menuItem}>
+                          <Copy className="w-4 h-4" aria-hidden="true" /> Bill again
+                        </button>
+                        <button role="menuitem" type="button" onClick={() => remove(inv)} className={`${s.menuItem} text-stamp-late-ink`}>
+                          <Trash2 className="w-4 h-4" aria-hidden="true" /> Delete
+                        </button>
+                      </span>
+                    )}
+                  </span>
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      {filtered.length > 0 && (
+        <div className={s.pager}>
+          <label className="flex items-center gap-2 text-sm text-ink-soft">
+            Show
+            <select
+              value={perPage}
+              onChange={(e) => {
+                setPerPage(Number(e.target.value));
+                setPage(1);
+              }}
+              className={s.select}
+            >
+              {[6, 12, 24, 48].map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </select>
+            per page
+          </label>
+          {totalPages > 1 && (
+            <div className="flex items-center gap-2">
+              <button type="button" onClick={() => setPage(safePage - 1)} disabled={safePage === 1} className={s.secondaryButton}>
+                Previous
+              </button>
+              <span className="text-sm text-ink-soft tabular">
+                Page {safePage} of {totalPages}
+              </span>
+              <button type="button" onClick={() => setPage(safePage + 1)} disabled={safePage === totalPages} className={s.secondaryButton}>
+                Next
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      <AiInvoiceModal open={aiOpen} onClose={() => setAiOpen(false)} onGenerate={handleGenerateFromAI} />
+    </div>
+  );
+}
+
+function EmptyState({ onAi }) {
+  return (
+    <div className="paper px-6 py-12 sm:p-14 grid gap-10 md:grid-cols-[1fr_260px] items-center">
+      <div>
+        <h2 className="m-0 font-display font-extrabold text-3xl">Your first invoice is a sentence away</h2>
+        <p className="m-0 mt-3 text-ink-soft text-lg max-w-[46ch]">
+          Describe a job and the AI fills in the invoice for you, or start from a blank page if you prefer.
+        </p>
+        <div className="mt-6 flex flex-wrap gap-2">
+          <button type="button" onClick={onAi} className={s.primaryButton}>
+            <Sparkles className="w-4 h-4" aria-hidden="true" /> Describe a job
+          </button>
+          <Link href="/app/create-invoice" className={s.secondaryButton}>
+            Start blank
+          </Link>
+        </div>
+      </div>
+      <div className="hidden md:block rotate-[2deg]" aria-hidden="true">
+        <div className="paper p-5 border border-dashed border-line shadow-none">
+          <div className="h-2 w-16 rounded bg-ink/80" />
+          <div className="mt-5 space-y-3">
+            {[90, 70, 80].map((w) => (
+              <div key={w} className="flex justify-between gap-3">
+                <div className="h-2 rounded bg-desk-deep" style={{ width: `${w}%` }} />
+                <div className="h-2 w-8 rounded bg-desk-deep" />
+              </div>
+            ))}
+          </div>
+          <div className="mt-6 h-3 w-20 ml-auto rounded bg-highlighter" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function InvoicesPage() {
+  return (
+    <Suspense fallback={null}>
+      <InvoicesInner />
+    </Suspense>
+  );
 }

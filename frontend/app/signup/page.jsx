@@ -40,11 +40,15 @@ const Signup = () => {
   return (
     <div className={loginStyles.root}>
       <div className={loginStyles.container}>
+        <Link href="/" className="flex items-center justify-center gap-2.5 mb-6 rounded-lg">
+          <img src="/logo.png" alt="" className="w-9 h-9 object-contain" />
+          <span className="font-display font-extrabold text-lg">PromptToInvoice</span>
+        </Link>
         <div className={loginStyles.formContainer}>
           <h1 className={loginStyles.title}>Create your account</h1>
-          <p className={loginStyles.subtitle}>Start generating invoices in seconds</p>
+          <p className={loginStyles.subtitle}>Free to start. Your first invoice takes about a minute.</p>
 
-          {error && <div className={loginStyles.error}>{error}</div>}
+          {error && <div className={loginStyles.error} role="alert">{error}</div>}
 
           <form className={loginStyles.form} onSubmit={onSubmit}>
             <div className={loginStyles.formGroup}>
@@ -99,6 +103,8 @@ const Signup = () => {
                   type="button"
                   className={loginStyles.passwordToggle}
                   onClick={() => setShowPassword((s) => !s)}
+                  aria-pressed={showPassword}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
                 >
                   {showPassword ? "Hide" : "Show"}
                 </button>
@@ -110,7 +116,7 @@ const Signup = () => {
               className={loginStyles.submitButton}
               disabled={submitting}
             >
-              {submitting ? "Creating account..." : "Sign up"}
+              {submitting ? "Creating account…" : "Create account"}
             </button>
           </form>
 

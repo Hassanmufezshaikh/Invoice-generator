@@ -1,736 +1,373 @@
 "use client";
 
-import React, { useEffect, useState, useCallback } from "react";
-import { businessProfileStyles, iconColors, customStyles } from "@/assets/dummyStyles";
-import { useAuth } from "@/context/AuthContext";
-import { apiFetch } from "@/lib/apiFetch";
-import {
-  ImageIcon,
-  SaveIcon,
-  Trash2 as DeleteIcon,
-  RotateCcw as ResetIcon,
-} from "lucide-react";
+import React, { useEffect, useMemo, useState } from "react";
+import { Save, Upload, ImageOff, Pipette, RotateCcw } from "lucide-react";
+import { API_BASE, apiFetch } from "@/lib/api";
+import { resolveImageUrl } from "@/lib/images";
+import { addDaysISO, todayISO } from "@/lib/format";
+import { normalizeProfile, paperData } from "@/lib/invoice";
+import { sampleBrandColor } from "@/lib/brandColor";
+import { play } from "@/lib/sound";
+import { useToast } from "@/components/fx/Toaster";
+import InvoicePaper from "@/components/paper/InvoicePaper";
+import { businessProfileStyles as s } from "@/assets/dummyStyles";
 
-const API_BASE = "http://localhost:4000";
-
-const DEFAULT_META = {
+const EMPTY = {
   businessName: "",
   email: "",
   address: "",
   phone: "",
-  taxId: "", // EIN for US, VAT for Europe
-  logoUrl: null,
-  stampUrl: null,
-  signatureUrl: null,
+  taxId: "", // EIN (US) or VAT (Europe)
   signatureOwnerName: "",
   signatureOwnerTitle: "",
-  defaultTaxPercent: 0, // US sales tax varies by state
-  notes: "",
-  profileId: null,
+  defaultTaxPercent: 0,
+  brandColor: "",
 };
 
-const UploadIcon = ({ className = "w-5 h-5" }) => (
-  <svg
-    className={className}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-  >
-    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-    <polyline points="17 8 12 3 7 8" />
-    <line x1="12" y1="3" x2="12" y2="15" />
-  </svg>
-);
+const IMAGE_FIELD = { logo: "logoUrl", stamp: "stampUrl", signature: "signatureUrl" };
 
-function resolveImageUrl(url) {
-  if (!url) return null;
-  const s = String(url).trim();
+// A sample invoice so people can see their branding on paper while they edit.
+const SAMPLE = {
+  invoiceNumber: "INV-SAMPLE",
+  issueDate: todayISO(),
+  dueDate: addDaysISO(todayISO(), 14),
+  status: "draft",
+  currency: "USD",
+  client: { name: "Northwind Cafe", email: "hello@northwind.example" },
+  items: [
+    { id: "a", description: "Website redesign", qty: 1, unitPrice: 1200 },
+    { id: "b", description: "Hosting setup", qty: 1, unitPrice: 150 },
+  ],
+};
 
-  if (s.startsWith("blob:") || s.startsWith("data:")) return s;
-
-  if (/^https?:\/\//i.test(s)) {
-    try {
-      const parsed = new URL(s);
-      if (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1") {
-        const path = parsed.pathname + (parsed.search || "") + (parsed.hash || "");
-        return `${API_BASE.replace(/\/+$/, "")}${path}`;
-      }
-      return parsed.href;
-    } catch {
-      return null;
-    }
-  }
-
-  return `${API_BASE.replace(/\/+$/, "")}/${s.replace(/^\/+/, "")}`;
+function fromServer(data) {
+  return {
+    meta: {
+      businessName: data.businessName ?? "",
+      email: data.email ?? "",
+      address: data.address ?? "",
+      phone: data.phone ?? "",
+      taxId: data.taxId ?? data.gst ?? "", // legacy GST field
+      signatureOwnerName: data.signatureOwnerName ?? "",
+      signatureOwnerTitle: data.signatureOwnerTitle ?? "",
+      defaultTaxPercent: data.defaultTaxPercent ?? 0,
+      brandColor: data.brandColor ?? "",
+    },
+    id: data._id ?? null,
+    images: {
+      logo: resolveImageUrl(data.logoUrl),
+      stamp: resolveImageUrl(data.stampUrl),
+      signature: resolveImageUrl(data.signatureUrl),
+    },
+  };
 }
 
 const BusinessProfile = () => {
-  const { getToken, isSignedIn, isLoaded } = useAuth();
-
-  const [meta, setMeta] = useState(DEFAULT_META);
+  const toast = useToast();
+  const [loaded, setLoaded] = useState(false);
+  const [saved, setSaved] = useState({ meta: EMPTY, id: null, images: { logo: null, stamp: null, signature: null } });
+  const [meta, setMeta] = useState(EMPTY);
+  const [images, setImages] = useState({ logo: null, stamp: null, signature: null }); // what is shown
+  const [files, setFiles] = useState({ logo: null, stamp: null, signature: null }); // picked, not yet uploaded
+  const [removed, setRemoved] = useState({}); // images to clear on save
   const [saving, setSaving] = useState(false);
-
-  const [files, setFiles] = useState({
-    logo: null,
-    stamp: null,
-    signature: null,
-  });
-
-  const [previews, setPreviews] = useState({
-    logo: null,
-    stamp: null,
-    signature: null,
-  });
-
-  const getAuthToken = useCallback(async () => {
-    if (!isLoaded || !isSignedIn || typeof getToken !== "function") return null;
-
-    try {
-      let t = await getToken().catch(() => null);
-      if (!t) t = await getToken({ forceRefresh: true }).catch(() => null);
-      return t || null;
-    } catch {
-      return null;
-    }
-  }, [getToken, isLoaded, isSignedIn]);
+  const [sampling, setSampling] = useState(false);
 
   useEffect(() => {
-    let mounted = true;
-
-    async function fetchProfile() {
-      if (!isLoaded || !isSignedIn) return;
-
-      const token = await getAuthToken();
-      if (!token) return;
-
-      try {
-        const res = await apiFetch(`${API_BASE}/api/businessProfile/me`);
-
-        if (!res.ok) return;
-
-        const json = await res.json().catch(() => null);
-        const data = json?.data;
-        if (!data || !mounted) return;
-
-        const serverMeta = {
-          businessName: data.businessName ?? "",
-          email: data.email ?? "",
-          address: data.address ?? "",
-          phone: data.phone ?? "",
-          taxId: data.taxId ?? data.gst ?? "", // Support legacy GST field
-          logoUrl: data.logoUrl ?? null,
-          stampUrl: data.stampUrl ?? null,
-          signatureUrl: data.signatureUrl ?? null,
-          signatureOwnerName: data.signatureOwnerName ?? "",
-          signatureOwnerTitle: data.signatureOwnerTitle ?? "",
-          defaultTaxPercent: data.defaultTaxPercent ?? 0,
-          notes: data.notes ?? "",
-          profileId: data._id ?? null,
-        };
-
-        setMeta(serverMeta);
-        setPreviews({
-          logo: resolveImageUrl(serverMeta.logoUrl),
-          stamp: resolveImageUrl(serverMeta.stampUrl),
-          signature: resolveImageUrl(serverMeta.signatureUrl),
-        });
-      } catch (err) {
-        console.error("fetchProfile error:", err);
-      }
-    }
-
-    fetchProfile();
-
+    let cancelled = false;
+    apiFetch(`${API_BASE}/api/businessProfile/me`)
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null)
+      .then((json) => {
+        if (cancelled) return;
+        if (json?.data) {
+          const st = fromServer(json.data);
+          setSaved(st);
+          setMeta(st.meta);
+          setImages(st.images);
+        }
+        setLoaded(true);
+      });
     return () => {
-      mounted = false;
+      cancelled = true;
     };
-  }, [getAuthToken, isLoaded, isSignedIn]);
+  }, []);
 
-  function updateMeta(field, value) {
-    setMeta((prev) => ({ ...prev, [field]: value }));
-  }
+  const set = (field, value) => setMeta((m) => ({ ...m, [field]: value }));
 
-  function handleLocalFilePick(kind, file) {
-    if (!file) return;
-
-    const objUrl = URL.createObjectURL(file);
-
-    setFiles((prev) => ({ ...prev, [kind]: file }));
-    setPreviews((prev) => ({ ...prev, [kind]: objUrl }));
-
-    updateMeta(
-      kind === "logo" ? "logoUrl" : kind === "stamp" ? "stampUrl" : "signatureUrl",
-      objUrl
-    );
-  }
-
-  function removeLocalFile(kind) {
-    if (previews[kind]?.startsWith("blob:")) {
-      URL.revokeObjectURL(previews[kind]);
+  async function pickColorFrom(src, { quiet = false } = {}) {
+    setSampling(true);
+    const color = await sampleBrandColor(src);
+    setSampling(false);
+    if (color) {
+      set("brandColor", color);
+      if (!quiet) toast({ message: "Picked your brand colour from the logo.", tone: "success", duration: 3000 });
+    } else if (!quiet) {
+      toast({ message: "We couldn't find a clear colour in that logo. Choose one with the colour picker.", tone: "info" });
     }
+  }
 
-    setFiles((prev) => ({ ...prev, [kind]: null }));
-    setPreviews((prev) => ({ ...prev, [kind]: null }));
+  function pickFile(kind, file) {
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      toast({ message: "That image is over 5 MB. Choose a smaller one.", tone: "error" });
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    setFiles((f) => ({ ...f, [kind]: file }));
+    setImages((im) => {
+      if (im[kind]?.startsWith("blob:")) URL.revokeObjectURL(im[kind]);
+      return { ...im, [kind]: url };
+    });
+    setRemoved((r) => ({ ...r, [kind]: false }));
+    // A new logo suggests a new accent; keep a colour the person chose by hand.
+    if (kind === "logo" && (!meta.brandColor || meta.brandColor === saved.meta.brandColor)) pickColorFrom(url);
+  }
 
-    updateMeta(
-      kind === "logo" ? "logoUrl" : kind === "stamp" ? "stampUrl" : "signatureUrl",
-      null
-    );
+  function removeImage(kind) {
+    setImages((im) => {
+      if (im[kind]?.startsWith("blob:")) URL.revokeObjectURL(im[kind]);
+      return { ...im, [kind]: null };
+    });
+    setFiles((f) => ({ ...f, [kind]: null }));
+    setRemoved((r) => ({ ...r, [kind]: true }));
+  }
+
+  function discard() {
+    Object.values(images).forEach((src) => src?.startsWith("blob:") && URL.revokeObjectURL(src));
+    setMeta(saved.meta);
+    setImages(saved.images);
+    setFiles({ logo: null, stamp: null, signature: null });
+    setRemoved({});
   }
 
   async function handleSave(e) {
     e?.preventDefault();
+    if (!meta.businessName.trim()) {
+      toast({ message: "Add your business name first. It goes at the top of every invoice.", tone: "error" });
+      document.getElementById("bp-name")?.focus();
+      return;
+    }
     setSaving(true);
-
+    const fd = new FormData();
+    Object.entries(meta).forEach(([k, v]) => fd.append(k, v ?? ""));
+    Object.entries(IMAGE_FIELD).forEach(([kind, field]) => {
+      if (files[kind]) fd.append(kind, files[kind]);
+      else if (removed[kind]) fd.append(field, ""); // clears it on the server
+    });
     try {
-      const token = await getAuthToken();
-      if (!token) {
-        alert("Login required");
-        return;
-      }
-
-      const fd = new FormData();
-
-      Object.entries(meta).forEach(([key, value]) => {
-        if (value !== null && value !== undefined) {
-          fd.append(key, value);
-        }
-      });
-
-      if (files.logo) fd.append("logo", files.logo);
-      if (files.stamp) fd.append("stamp", files.stamp);
-      if (files.signature) fd.append("signature", files.signature);
-
-      const url = meta.profileId
-        ? `${API_BASE}/api/businessProfile/${meta.profileId}`
-        : `${API_BASE}/api/businessProfile`;
-
-      const method = meta.profileId ? "PUT" : "POST";
-
-      const res = await apiFetch(url, {
-        method,
-        body: fd,
-      });
-
-      if (!res.ok) {
-        const text = await res.text().catch(() => "");
-        let message = "";
-        try {
-          message = JSON.parse(text)?.message || "";
-        } catch {
-          // not JSON (e.g. an HTML error page): don't show raw markup to the user
-        }
-        throw new Error(message || `Save failed (${res.status})`);
-      }
-
+      const url = saved.id ? `${API_BASE}/api/businessProfile/${saved.id}` : `${API_BASE}/api/businessProfile`;
+      const res = await apiFetch(url, { method: saved.id ? "PUT" : "POST", body: fd });
       const json = await res.json().catch(() => null);
-      const saved = json?.data;
-
-      if (saved) {
-        const updatedMeta = {
-          businessName: saved.businessName ?? meta.businessName,
-          email: saved.email ?? meta.email,
-          address: saved.address ?? meta.address,
-          phone: saved.phone ?? meta.phone,
-          taxId: saved.taxId ?? saved.gst ?? meta.taxId, // Support legacy GST field
-          logoUrl: saved.logoUrl ?? meta.logoUrl,
-          stampUrl: saved.stampUrl ?? meta.stampUrl,
-          signatureUrl: saved.signatureUrl ?? meta.signatureUrl,
-          signatureOwnerName: saved.signatureOwnerName ?? meta.signatureOwnerName,
-          signatureOwnerTitle: saved.signatureOwnerTitle ?? meta.signatureOwnerTitle,
-          defaultTaxPercent: saved.defaultTaxPercent ?? meta.defaultTaxPercent,
-          notes: saved.notes ?? meta.notes,
-          profileId: saved._id ?? meta.profileId,
-        };
-
-        setMeta(updatedMeta);
-        setPreviews({
-          logo: resolveImageUrl(updatedMeta.logoUrl),
-          stamp: resolveImageUrl(updatedMeta.stampUrl),
-          signature: resolveImageUrl(updatedMeta.signatureUrl),
-        });
-      }
-
-      alert("Saved successfully");
+      if (!res.ok) throw new Error(json?.message || "");
+      const st = fromServer(json?.data || {});
+      Object.values(images).forEach((src) => src?.startsWith("blob:") && URL.revokeObjectURL(src));
+      setSaved(st);
+      setMeta(st.meta);
+      setImages(st.images);
+      setFiles({ logo: null, stamp: null, signature: null });
+      setRemoved({});
+      play("pop");
+      toast({ message: "Business profile saved. New invoices will use it.", tone: "success" });
     } catch (err) {
-      console.error("handleSave error:", err);
-      alert(err?.message || "Error saving profile");
+      toast({ message: err?.message || "The profile couldn't be saved. Check your connection and try again.", tone: "error" });
     } finally {
       setSaving(false);
     }
   }
 
-  function handleClearProfile() {
-    Object.values(previews).forEach((src) => {
-      if (src?.startsWith("blob:")) {
-        URL.revokeObjectURL(src);
-      }
-    });
+  const dirty =
+    JSON.stringify(meta) !== JSON.stringify(saved.meta) || Object.values(files).some(Boolean) || Object.values(removed).some(Boolean);
 
-    setMeta(DEFAULT_META);
-    setFiles({ logo: null, stamp: null, signature: null });
-    setPreviews({ logo: null, stamp: null, signature: null });
+  const sample = useMemo(
+    () =>
+      paperData(
+        { ...SAMPLE, taxPercent: Number(meta.defaultTaxPercent) || 0 },
+        normalizeProfile({
+          ...meta,
+          logoUrl: images.logo,
+          stampUrl: images.stamp,
+          signatureUrl: images.signature,
+        })
+      ),
+    [meta, images]
+  );
+
+  if (!loaded) {
+    return <div className="paper h-[520px] animate-pulse" aria-busy="true" />;
   }
 
   return (
-    <div className={businessProfileStyles.pageContainer}>
-      <div className={businessProfileStyles.headerContainer}>
-        <h1 className={businessProfileStyles.headerTitle}>Business Profile</h1>
-        <p className={businessProfileStyles.headerSubtitle}>
-          Configure your company details, branding assets and invoice defaults
-        </p>
-
-        {!isSignedIn && (
-          <div
-            style={{
-              marginTop: 12,
-              color: "#92400e",
-              background: "#fff7ed",
-              padding: 10,
-              borderRadius: 8,
-            }}
-          >
-            You are not signed in. Please sign in to load and save your business
-            profile.
-          </div>
-        )}
+    <form onSubmit={handleSave} className="pb-24 lg:pb-0">
+      <div className={s.header}>
+        <div>
+          <h1 className={s.title}>Business profile</h1>
+          <p className={s.subtitle}>This goes on every new invoice. The sample invoice shows how it looks.</p>
+        </div>
+        <div className="hidden sm:flex gap-2">
+          {dirty && (
+            <button type="button" onClick={discard} className={s.secondaryButton}>
+              <RotateCcw className="w-4 h-4" aria-hidden="true" /> Discard changes
+            </button>
+          )}
+          <button type="submit" disabled={saving} className={s.primaryButton}>
+            <Save className="w-4 h-4" aria-hidden="true" /> {saving ? "Saving…" : "Save profile"}
+          </button>
+        </div>
       </div>
 
-      <form onSubmit={handleSave} className={businessProfileStyles.pageContainer}>
-        <div className={businessProfileStyles.cardContainer}>
-          <div className={businessProfileStyles.cardHeaderContainer}>
-            <div
-              className={`${businessProfileStyles.cardIconContainer} ${iconColors.business}`}
-            >
-              <svg
-                className="w-5 h-5"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-              >
-                <path d="M19 21V5a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 8v-4m0 4h4" />
-              </svg>
-            </div>
-            <h2 className={businessProfileStyles.cardTitle}>Business Information</h2>
-          </div>
-
-          <div className={businessProfileStyles.gridCols2}>
-            <div>
-              <label className={businessProfileStyles.label}>Business Name</label>
-              <input
-                className={businessProfileStyles.input}
-                value={meta.businessName}
-                onChange={(e) => updateMeta("businessName", e.target.value)}
-                placeholder="Enter your business name"
-              />
-            </div>
-
-            <div>
-              <label className={businessProfileStyles.label}>Email</label>
-              <input
-                className={businessProfileStyles.input}
-                value={meta.email}
-                onChange={(e) => updateMeta("email", e.target.value)}
-                placeholder="business@example.com"
-              />
-            </div>
-
-            <div>
-              <label className={businessProfileStyles.gridColSpan2}>Address</label>
-              <textarea
-                rows={3}
-                className={businessProfileStyles.textarea}
-                value={meta.address}
-                onChange={(e) => updateMeta("address", e.target.value)}
-                placeholder="Enter your business address"
-              />
-            </div>
-
-            <div>
-              <label className={businessProfileStyles.label}>Phone</label>
-              <input
-                className={businessProfileStyles.input}
-                value={meta.phone}
-                onChange={(e) => updateMeta("phone", e.target.value)}
-                placeholder="+17122235638"
-              />
-            </div>
-
-            <div>
-              <label className={businessProfileStyles.label}>Tax ID (EIN/VAT)</label>
-              <input
-                className={businessProfileStyles.input}
-                value={meta.taxId}
-                onChange={(e) => updateMeta("taxId", e.target.value)}
-                placeholder="12-3456789 (US EIN) or GB123456789 (EU VAT)"
-              />
-            </div>
-          </div>
-        </div>
-
-        <div className={businessProfileStyles.cardContainer}>
-          <div className={businessProfileStyles.cardHeaderContainer}>
-            <div
-              className={`${businessProfileStyles.cardIconContainer} ${iconColors.branding}`}
-            >
-              <ImageIcon className="w-5 h-5" />
-            </div>
-            <h2 className={businessProfileStyles.cardTitle}>Branding & Default</h2>
-          </div>
-
-          <div className={businessProfileStyles.gridCols2Lg}>
-            <div className="space-y-6">
+      <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)] items-start">
+        <div className="flex flex-col gap-6 min-w-0">
+          <section className={s.card} aria-labelledby="bp-you">
+            <h2 id="bp-you" className={s.cardTitle}>Your business</h2>
+            <div className={s.grid2}>
+              <div className="sm:col-span-2">
+                <label className={s.label} htmlFor="bp-name">Business name</label>
+                <input id="bp-name" value={meta.businessName} onChange={(e) => set("businessName", e.target.value)} placeholder="e.g. Greenleaf Studio" className={s.input} required />
+              </div>
               <div>
-                <h3 className="text-lg font-medium text-gray-900 mb-4">Company Logo</h3>
+                <label className={s.label} htmlFor="bp-email">Email</label>
+                <input id="bp-email" type="email" value={meta.email} onChange={(e) => set("email", e.target.value)} placeholder="you@business.com" className={s.input} />
+              </div>
+              <div>
+                <label className={s.label} htmlFor="bp-phone">Phone</label>
+                <input id="bp-phone" value={meta.phone} onChange={(e) => set("phone", e.target.value)} placeholder="Optional" className={s.input} />
+              </div>
+              <div className="sm:col-span-2">
+                <label className={s.label} htmlFor="bp-address">Address</label>
+                <textarea id="bp-address" rows={2} value={meta.address} onChange={(e) => set("address", e.target.value)} placeholder="Optional" className={s.textarea} />
+              </div>
+              <div>
+                <label className={s.label} htmlFor="bp-tax-id">Tax ID (EIN or VAT)</label>
+                <input id="bp-tax-id" value={meta.taxId} onChange={(e) => set("taxId", e.target.value)} placeholder="e.g. 12-3456789" className={s.input} />
+              </div>
+              <div>
+                <label className={s.label} htmlFor="bp-tax">Usual tax rate</label>
+                <div className="relative">
+                  <input
+                    id="bp-tax"
+                    inputMode="decimal"
+                    value={String(meta.defaultTaxPercent ?? "")}
+                    onChange={(e) => {
+                      const t = e.target.value.trim();
+                      if (/^\d*\.?\d{0,2}$/.test(t) && Number(t || 0) <= 100) set("defaultTaxPercent", t);
+                    }}
+                    className={`${s.input} pr-9`}
+                    aria-describedby="bp-tax-hint"
+                  />
+                  <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-ink-soft" aria-hidden="true">%</span>
+                </div>
+                <p id="bp-tax-hint" className={s.hint}>Filled in on new invoices. You can change it per invoice.</p>
+              </div>
+            </div>
+          </section>
 
-                <div className={businessProfileStyles.uploadArea}>
-                  {previews.logo ? (
-                    <div className={businessProfileStyles.imagePreviewContainer}>
-                      <div className={businessProfileStyles.logoPreview}>
-                        <img
-                          src={previews.logo}
-                          alt="logo preview"
-                          className="object-contain w-full h-full"
-                          onError={(e) => {
-                            e.currentTarget.style.display = "none";
-                            console.warn(
-                              "[BusinessProfile] logo preview failed to load:",
-                              previews.logo
-                            );
-                          }}
-                        />
-                      </div>
-
-                      <div className={businessProfileStyles.buttonGroup}>
-                        <label className={businessProfileStyles.changeButton}>
-                          <UploadIcon className="w-4 h-4" />
-                          Change
-                          <input
-                            type="file"
-                            accept="image/*"
-                            onChange={(e) =>
-                              handleLocalFilePick("logo", e.target.files?.[0])
-                            }
-                            className="hidden"
-                          />
-                        </label>
-
-                        <button
-                          type="button"
-                          onClick={() => removeLocalFile("logo")}
-                          className={businessProfileStyles.removeButton}
-                        >
-                          <DeleteIcon className="w-4 h-4" /> Remove
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <label className="cursor-pointer block">
-                      <div
-                        className={`${businessProfileStyles.imagePreviewContainer} ${businessProfileStyles.hoverScale}`}
-                      >
-                        <div className={businessProfileStyles.uploadIconContainer}>
-                          <UploadIcon className="w-6 h-6" />
-                        </div>
-                        <div>
-                          <p className={businessProfileStyles.uploadTextTitle}>
-                            Upload Logo
-                          </p>
-                          <p className={businessProfileStyles.uploadTextSubtitle}>
-                            PNG, JPG up to 5MB
-                          </p>
-                        </div>
-                        <input
-                          type="file"
-                          accept="image/*"
-                          onChange={(e) =>
-                            handleLocalFilePick("logo", e.target.files?.[0])
-                          }
-                          className="hidden"
-                        />
-                      </div>
-                    </label>
+          <section className={s.card} aria-labelledby="bp-brand">
+            <h2 id="bp-brand" className={s.cardTitle}>Logo and colour</h2>
+            <div className="mt-4 grid gap-5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+              <ImagePicker kind="logo" label="Logo" hint="PNG or JPG, up to 5 MB" src={images.logo} onPick={pickFile} onRemove={removeImage} />
+              <div>
+                <p className={s.label}>Accent colour</p>
+                <div className="flex items-center gap-3">
+                  <label className={s.swatch} style={{ background: meta.brandColor || "#1C2442" }}>
+                    <span className="sr-only">Choose an accent colour</span>
+                    <input type="color" value={meta.brandColor || "#1C2442"} onChange={(e) => set("brandColor", e.target.value.toUpperCase())} className="opacity-0 w-full h-full cursor-pointer" />
+                  </label>
+                  <div className="min-w-0">
+                    <p className="m-0 font-bold tabular">{meta.brandColor || "Ink (default)"}</p>
+                    <p className="m-0 text-sm text-ink-soft">Used for the bar and title on your invoices.</p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-1.5 mt-3">
+                  {images.logo && (
+                    <button type="button" onClick={() => pickColorFrom(images.logo)} disabled={sampling} className={s.smallButton}>
+                      <Pipette className="w-3.5 h-3.5" aria-hidden="true" /> {sampling ? "Looking…" : "Pick from logo"}
+                    </button>
+                  )}
+                  {meta.brandColor && (
+                    <button type="button" onClick={() => set("brandColor", "")} className={s.smallButton}>
+                      Use the default
+                    </button>
                   )}
                 </div>
               </div>
             </div>
+          </section>
 
-            <div className="space-y-6">
+          <section className={s.card} aria-labelledby="bp-sign">
+            <h2 id="bp-sign" className={s.cardTitle}>Signature and stamp</h2>
+            <div className="mt-4 grid gap-5 sm:grid-cols-2">
+              <ImagePicker kind="signature" label="Signature" hint="A PNG with a clear background works best" src={images.signature} onPick={pickFile} onRemove={removeImage} />
+              <ImagePicker kind="stamp" label="Company stamp" hint="A PNG with a clear background works best" src={images.stamp} onPick={pickFile} onRemove={removeImage} />
+            </div>
+            <div className={s.grid2}>
               <div>
-                <h3 className="text-lg font-medium text-gray-900 mb-4">
-                  Tax Setting
-                </h3>
-
-                <div className={businessProfileStyles.taxContainer}>
-                  <label className={businessProfileStyles.label}>
-                    Default Tax Percentage
-                  </label>
-
-                  <div className="flex items-center gap-3">
-                    <input
-                      type="number"
-                      min="0"
-                      max="100"
-                      step="0.1"
-                      className={businessProfileStyles.taxInput}
-                      value={meta.defaultTaxPercent}
-                      onChange={(e) =>
-                        updateMeta("defaultTaxPercent", Number(e.target.value || 0))
-                      }
-                    />
-                    <span className={customStyles.taxPercentage}>%</span>
-                  </div>
-
-                  <p className={businessProfileStyles.taxHelpText}>
-                    This tax rate will be prefixed in new invoices. You can adjust it
-                    per invoice as needed.
-                  </p>
-                </div>
+                <label className={s.label} htmlFor="bp-sig-name">Signed by</label>
+                <input id="bp-sig-name" value={meta.signatureOwnerName} onChange={(e) => set("signatureOwnerName", e.target.value)} placeholder="Your name" className={s.input} />
+              </div>
+              <div>
+                <label className={s.label} htmlFor="bp-sig-title">Title</label>
+                <input id="bp-sig-title" value={meta.signatureOwnerTitle} onChange={(e) => set("signatureOwnerTitle", e.target.value)} placeholder="e.g. Director" className={s.input} />
               </div>
             </div>
-          </div>
+          </section>
         </div>
 
-        <div className={businessProfileStyles.cardContainer}>
-          <div className={businessProfileStyles.cardHeaderContainer}>
-            <div
-              className={`${businessProfileStyles.cardIconContainer} ${iconColors.assets}`}
-            >
-              <svg
-                className="w-5 h-5"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-              >
-                <path d="M12 19l7-7 3 3-7 7-3-3z" />
-                <path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z" />
-                <path d="M2 2l7.586 7.586" />
-              </svg>
-            </div>
-            <h2 className={businessProfileStyles.cardTitle}>Digital Assets</h2>
-          </div>
+        <aside className="min-w-0 xl:sticky xl:top-24" aria-label="Sample invoice">
+          <p className="m-0 mb-2 text-sm font-bold text-ink-soft">Sample invoice</p>
+          <InvoicePaper data={sample} compact />
+        </aside>
+      </div>
 
-          <div className={businessProfileStyles.gridCols2Lg}>
-            <div>
-              <h3 className="text-lg font-medium text-gray-900 mb-4">
-                Digital Stamp
-              </h3>
-
-              <div className={businessProfileStyles.uploadArea}>
-                {previews.stamp ? (
-                  <div className={businessProfileStyles.imagePreviewContainer}>
-                    <div className={businessProfileStyles.stampPreview}>
-                      <img
-                        src={previews.stamp}
-                        alt="stamp preview"
-                        className="object-contain w-full h-full"
-                        onError={(e) => {
-                          e.currentTarget.style.display = "none";
-                          console.warn(
-                            "[BusinessProfile] stamp preview failed to load:",
-                            previews.stamp
-                          );
-                        }}
-                      />
-                    </div>
-
-                    <div className={businessProfileStyles.buttonGroup}>
-                      <label className={businessProfileStyles.changeButton}>
-                        <UploadIcon className="w-4 h-4" /> Change
-                        <input
-                          type="file"
-                          accept="image/*"
-                          onChange={(e) =>
-                            handleLocalFilePick("stamp", e.target.files?.[0])
-                          }
-                          className="hidden"
-                        />
-                      </label>
-
-                      <button
-                        type="button"
-                        onClick={() => removeLocalFile("stamp")}
-                        className={businessProfileStyles.removeButton}
-                      >
-                        <DeleteIcon className="w-4 h-4" /> Remove
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <label className="cursor-pointer block">
-                    <div
-                      className={`${businessProfileStyles.imagePreviewContainer} ${businessProfileStyles.hoverScale}`}
-                    >
-                      <div className={businessProfileStyles.uploadSmallIconContainer}>
-                        <ImageIcon className="w-5 h-5" />
-                      </div>
-                      <div>
-                        <p className={businessProfileStyles.uploadTextTitle}>
-                          Upload Stamp
-                        </p>
-                        <p className={businessProfileStyles.uploadTextSubtitle}>
-                          PNG with transparent background
-                        </p>
-                      </div>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        onChange={(e) =>
-                          handleLocalFilePick("stamp", e.target.files?.[0])
-                        }
-                        className="hidden"
-                      />
-                    </div>
-                  </label>
-                )}
-              </div>
-            </div>
-
-            <div>
-              <h3 className="text-lg font-medium text-gray-900 mb-4">
-                Digital Signature
-              </h3>
-
-              <div className={businessProfileStyles.uploadArea}>
-                {previews.signature ? (
-                  <div className={businessProfileStyles.imagePreviewContainer}>
-                    <div className={businessProfileStyles.signaturePreview}>
-                      <img
-                        src={previews.signature}
-                        alt="signature preview"
-                        className="object-contain w-full h-full"
-                        onError={(e) => {
-                          e.currentTarget.style.display = "none";
-                          console.warn(
-                            "[BusinessProfile] signature preview failed to load:",
-                            previews.signature
-                          );
-                        }}
-                      />
-                    </div>
-
-                    <div className={businessProfileStyles.buttonGroup}>
-                      <label className={businessProfileStyles.changeButton}>
-                        <UploadIcon className="w-4 h-4" /> Change
-                        <input
-                          type="file"
-                          accept="image/*"
-                          onChange={(e) =>
-                            handleLocalFilePick("signature", e.target.files?.[0])
-                          }
-                          className="hidden"
-                        />
-                      </label>
-
-                      <button
-                        type="button"
-                        onClick={() => removeLocalFile("signature")}
-                        className={businessProfileStyles.removeButton}
-                      >
-                        <DeleteIcon className="w-4 h-4" /> Remove
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <label className="cursor-pointer block">
-                    <div
-                      className={`${businessProfileStyles.imagePreviewContainer} ${businessProfileStyles.hoverScale}`}
-                    >
-                      <div className={businessProfileStyles.uploadSmallIconContainer}>
-                        <svg
-                          className="w-5 h-5"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2"
-                        >
-                          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-                          <circle cx="12" cy="7" r="4" />
-                        </svg>
-                      </div>
-                      <div>
-                        <p className={businessProfileStyles.uploadTextTitle}>
-                          Upload Signature
-                        </p>
-                        <p className={businessProfileStyles.uploadTextSubtitle}>
-                          PNG with transparent background
-                        </p>
-                      </div>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        onChange={(e) =>
-                          handleLocalFilePick("signature", e.target.files?.[0])
-                        }
-                        className="hidden"
-                      />
-                    </div>
-                  </label>
-                )}
-              </div>
-
-              <div className="mt-6 space-y-4">
-                <div>
-                  <label className={businessProfileStyles.label}>
-                    Signature Owner Name
-                  </label>
-                  <input
-                    placeholder="John Doe"
-                    value={meta.signatureOwnerName}
-                    onChange={(e) =>
-                      updateMeta("signatureOwnerName", e.target.value)
-                    }
-                    className={`${businessProfileStyles.input} ${customStyles.inputPlaceholder}`}
-                  />
-                </div>
-
-                <div>
-                  <label className={businessProfileStyles.label}>
-                    Signature Title / Designation
-                  </label>
-                  <input
-                    placeholder="Director / CEO"
-                    value={meta.signatureOwnerTitle}
-                    onChange={(e) =>
-                      updateMeta("signatureOwnerTitle", e.target.value)
-                    }
-                    className={`${businessProfileStyles.input} ${customStyles.inputPlaceholder}`}
-                  />
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div className={businessProfileStyles.actionContainer}>
-          <div className={businessProfileStyles.actionInnerContainer}>
-            <div className={businessProfileStyles.actionButtonGroup}>
-              <button
-                type="submit"
-                onClick={handleSave}
-                disabled={saving}
-                className={businessProfileStyles.saveButton}
-              >
-                <SaveIcon className="w-4 h-4" />{" "}
-                {saving ? "Saving..." : "Save Profile"}
-              </button>
-
-              <button
-                type="button"
-                onClick={handleClearProfile}
-                className={businessProfileStyles.resetButton}
-              >
-                <ResetIcon className="w-4 h-4" /> Clear Profile
-              </button>
-            </div>
-          </div>
-        </div>
-      </form>
-    </div>
+      <div className={s.mobileBar}>
+        {dirty && (
+          <button type="button" onClick={discard} className={s.secondaryButton} aria-label="Discard changes">
+            <RotateCcw className="w-4 h-4" aria-hidden="true" />
+          </button>
+        )}
+        <button type="submit" disabled={saving} className={`${s.primaryButton} flex-1`}>
+          <Save className="w-4 h-4" aria-hidden="true" /> {saving ? "Saving…" : "Save profile"}
+        </button>
+      </div>
+    </form>
   );
 };
+
+function ImagePicker({ kind, label, hint, src, onPick, onRemove }) {
+  const id = `bp-file-${kind}`;
+  return (
+    <div>
+      <p className={s.label}>{label}</p>
+      <div className={s.imageBox}>
+        {src ? (
+          <img src={src} alt="" className="max-h-20 max-w-full object-contain" onError={(e) => (e.currentTarget.style.display = "none")} />
+        ) : (
+          <ImageOff className="w-7 h-7 text-ink-faint" aria-hidden="true" />
+        )}
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5 mt-2">
+        <label htmlFor={id} className={`${s.smallButton} cursor-pointer`}>
+          <Upload className="w-3.5 h-3.5" aria-hidden="true" /> {src ? "Change" : "Upload"}
+        </label>
+        <input
+          id={id}
+          type="file"
+          accept="image/*"
+          className="sr-only"
+          onChange={(e) => {
+            onPick(kind, e.target.files?.[0]);
+            e.target.value = "";
+          }}
+        />
+        {src && (
+          <button type="button" onClick={() => onRemove(kind)} className={s.smallButton}>
+            Remove
+          </button>
+        )}
+      </div>
+      <p className={s.hint}>{hint}</p>
+    </div>
+  );
+}
 
 export default BusinessProfile;

@@ -41,6 +41,7 @@ Expected: register sets `token=...; HttpOnly; SameSite=Strict` and returns no to
 
 - `cd frontend && npm run lint` passes with no errors.
 - `cd frontend && npm run build` succeeds when you changed routing, layouts or `next.config.js`.
+- Dynamic routes such as `/app/invoices/[id]` can return 500 under `next dev` on Windows. If they do, check on a production build instead: `npx next build && npx next start -p 5180`, with the backend started as `PORT=4100 CORS_ORIGIN=http://localhost:5180 node server.js` and the build made with `NEXT_PUBLIC_API_BASE=http://localhost:4100` if :4000 is taken.
 - In the browser at http://localhost:5173, sign up, then use the page you changed. For auth changes also check: reload keeps you signed in, `localStorage` has no `token`, `document.cookie` is empty (the cookie is httpOnly), and Logout followed by a reload sends you to `/login`. If Claude in Chrome is available, drive it there and check the console for errors.
 
 ## 4. Report

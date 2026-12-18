@@ -26,9 +26,10 @@ The AI route keeps its logic inside `routes/aiInvoiceRouter.js` instead of a con
 | `POST /api/auth/logout` | – | clears the `token` cookie → `{success}` |
 | `GET /api/auth/me` | ✔ | `{user}` |
 | `GET /api/invoices` | ✔ | query `status`, `invoiceNumber`, `search` (regex over client name/email, fromEmail, invoiceNumber). Newest first |
+| `GET /api/invoices/clients` | ✔ | the caller's past clients `{name, email, address, phone, invoiceCount, lastInvoicedAt}`, most recent first, max 200. Registered before `/:id` |
 | `GET /api/invoices/:id` | ✔ | `:id` = ObjectId **or** invoiceNumber. 404 if missing **or** not the owner |
 | `POST /api/invoices` | ✔ | JSON. Needs at least one item with a description. 409 on a duplicate `invoiceNumber`. Generates `INV-<6 ts>-<6 rand>` if none is given |
-| `PUT /api/invoices/:id` | ✔ | partial update. Fields left out keep their stored values |
+| `PUT /api/invoices/:id` | ✔ | partial update. Fields left out keep their stored values. A status change appends to `statusHistory`; a client-sent `statusHistory` is ignored |
 | `DELETE /api/invoices/:id` | ✔ | |
 | `GET /api/businessProfile/me` | ✔ | **204 with an empty body** when there is no profile. Callers must handle that |
 | `POST /api/businessProfile` | ✔ | multipart: files `logo`, `stamp`, `signature` (what the frontend sends) or the legacy `logoName`, `stampName`, `signatureNameMeta`, plus text fields. Images only (PNG/JPG/WEBP/GIF), 5 MB each. Upload errors return 400 JSON |
@@ -43,10 +44,10 @@ Follow the pattern in `controllers/invoiceController.js`:
 - Coerce and clean the body yourself with the helpers in `middleware/security.js` (`cleanString` for text, `safeImageUrl` for image fields, `queryString` + `escapeRegex` for query params). Never pass a raw body or query value into a Mongo filter. Helpers such as `sanitizeItems`, `normalizeClient`, `computeTotals` and `parseItemField` live in the invoice controller; reuse them rather than writing new ones.
 - On update, use `body.x ?? existing.x`, then `findByIdAndUpdate(id, { $set: update }, { new: true, runValidators: true })`.
 - On error, log with `console.error("<fn> error:", err)` and return 500 `{ success: false, message: "Server error" }`. Never put `err.message` in a response.
-- File uploads become absolute URLs (`http://localhost:4000/uploads/<file>`), stored as plain strings.
+- File uploads become absolute URLs (`http://localhost:4000/uploads/<file>`, the `API_BASE` constant at the top of each controller), stored as plain strings.
+- The server listens on `PORT` (default 4000).
 
 ## Known issues
 
-- `notes` is written by the invoice controller but is not in `invoiceSchema`, so Mongoose strict mode drops it silently.
 - `invoiceNumber` is indexed but not `unique`. Uniqueness is only checked in code, and the duplicate-key retry loop in `createInvoice` never fires.
 - `businessProfileModel` defaults `logoUrl` / `stampUrl` to the **string** `"null"`.

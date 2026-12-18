@@ -13,7 +13,7 @@ Run from the repo root unless noted.
 
 There are no tests. To check a change, follow [docs/verification.md](docs/verification.md), which has curl smoke tests and the frontend checks.
 
-Backend env (`backend/.env`, see `.env.example`): `JWT_SECRET`, `MONGODB_URI` (defaults to local Mongo), `GEMINI_API_KEY`. The frontend has no env.
+Backend env (`backend/.env`, see `.env.example`): `JWT_SECRET`, `MONGODB_URI` (defaults to local Mongo), `GEMINI_API_KEY`, optional `PORT` (default 4000). Frontend env is optional: `NEXT_PUBLIC_API_BASE` (default `http://localhost:4000`), read at build time by `lib/api.js` and the CSP in `next.config.js`.
 
 ## Next.js 16
 
@@ -25,7 +25,7 @@ Express 5 + Mongoose (ESM) API in `backend/`. Next.js App Router client app (pla
 
 Things that span files and bite:
 
-- `http://localhost:4000` is hard-coded in every data component **and** in the backend controllers. Change all of them together.
+- The frontend gets the API address from `API_BASE` in `frontend/lib/api.js`. The backend controllers still hard-code `http://localhost:4000` for upload URLs. Change both together.
 - Invoice ids in frontend URLs are **invoice numbers**. The backend accepts either an ObjectId or an invoice number.
 - Field names differ between the business profile, the invoice and the multer upload fields. See the mapping in docs/data-model.md.
 - The server recomputes invoice totals and ignores the ones the client sends.

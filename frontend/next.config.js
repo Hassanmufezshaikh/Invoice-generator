@@ -1,7 +1,7 @@
 const isDev = process.env.NODE_ENV === "development";
 
-// Must match the hard-coded API_BASE in the data components and AuthContext.
-const API_ORIGIN = "http://localhost:4000";
+// Same default and override as API_BASE in lib/api.js.
+const API_ORIGIN = process.env.NEXT_PUBLIC_API_BASE || "http://localhost:4000";
 
 // Content-Security-Policy without nonces (see
 // node_modules/next/dist/docs/app/guides/content-security-policy.md).
