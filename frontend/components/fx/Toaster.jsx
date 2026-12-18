@@ -98,7 +98,7 @@ export function ToastProvider({ children }) {
       {children}
       <div
         aria-live="polite"
-        className="no-print fixed z-[90] bottom-4 left-1/2 -translate-x-1/2 sm:left-6 sm:translate-x-0 flex flex-col gap-2 pointer-events-none"
+        className="no-print fixed z-[90] bottom-4 left-1/2 -translate-x-1/2 sm:left-auto sm:right-6 sm:translate-x-0 flex flex-col items-end gap-2 pointer-events-none"
       >
         {toasts.map((t) => (
           <ToastItem key={t.id} t={t} onClose={close} />

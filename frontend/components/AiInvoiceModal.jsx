@@ -29,17 +29,24 @@ const AiInvoiceModal = ({ open, onClose, onGenerate, initialText = "" }) => {
     }
   }
 
-  // Focus the text box on open; Esc closes; Tab stays inside the dialog.
+  // Latest values for the key handler, so the effect below runs only on open/close.
+  const live = useRef({ loading, onClose });
+  useEffect(() => {
+    live.current = { loading, onClose };
+  });
+
+  // Focus the text box on open and give focus back on close; Esc closes; Tab stays inside.
   useEffect(() => {
     if (!open) return undefined;
     const prevFocus = document.activeElement;
     textRef.current?.focus();
     const onKey = (e) => {
-      if (e.key === "Escape" && !loading) onClose?.();
+      if (e.key === "Escape" && !live.current.loading) live.current.onClose?.();
       if (e.key === "Tab" && dialogRef.current) {
-        const f = dialogRef.current.querySelectorAll("button, textarea, [href]");
+        const f = dialogRef.current.querySelectorAll("button:not([disabled]), textarea:not([disabled]), [href]");
         const first = f[0];
         const last = f[f.length - 1];
+        if (!first) return;
         if (e.shiftKey && document.activeElement === first) {
           e.preventDefault();
           last.focus();
@@ -54,7 +61,17 @@ const AiInvoiceModal = ({ open, onClose, onGenerate, initialText = "" }) => {
       document.removeEventListener("keydown", onKey);
       prevFocus?.focus?.();
     };
-  }, [open, loading, onClose]);
+  }, [open]);
+
+  const pickStarter = (st) => {
+    setText(st);
+    requestAnimationFrame(() => {
+      const el = textRef.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(st.length, st.length);
+    });
+  };
 
   if (!open) return null;
 
@@ -120,7 +137,7 @@ const AiInvoiceModal = ({ open, onClose, onGenerate, initialText = "" }) => {
             <p className="m-0 text-sm font-bold text-ink-soft">Or start from an example</p>
             <div className="mt-2 flex flex-col gap-2">
               {STARTERS.map((st) => (
-                <button key={st} type="button" onClick={() => setText(st)} className={s.starter}>
+                <button key={st} type="button" onClick={() => pickStarter(st)} className={s.starter}>
                   {st}
                 </button>
               ))}

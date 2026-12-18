@@ -60,7 +60,7 @@ export default function InvoicePaper({ data, aiFields = {}, aiSource = "", revea
         </div>
       </header>
 
-      <section className={s.metaGrid}>
+      <section className={compact ? s.metaStack : s.metaGrid}>
         <div className="min-w-0">
           <p className={s.label}>Bill to</p>
           <p className={s.clientName}>
@@ -82,7 +82,7 @@ export default function InvoicePaper({ data, aiFields = {}, aiSource = "", revea
             </p>
           )}
         </div>
-        <dl className={s.dates}>
+        <dl className={compact ? s.datesStack : s.dates}>
           <div>
             <dt className={s.label}>Issued</dt>
             <dd className={s.dateValue}>

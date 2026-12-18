@@ -460,11 +460,11 @@ export default function CreateInvoice() {
   }
 
   return (
-    <div className="pb-24 xl:pb-0">
+    <div className="pb-24 sm:pb-0">
       <div className={s.header}>
         <div className="min-w-0">
           <h1 className={s.title}>{isEditing ? `Edit ${invoice.invoiceNumber || "invoice"}` : "New invoice"}</h1>
-          <p className={s.subtitle}>The paper on the right updates as you type. Press Enter in a line to add the next one.</p>
+          <p className={s.subtitle}>The invoice paper updates as you type. Press Enter in a line to add the next one.</p>
         </div>
         <div className="hidden sm:flex gap-2">
           <button type="button" onClick={handlePreview} className={s.secondaryButton}>
@@ -635,7 +635,7 @@ export default function CreateInvoice() {
                     const text = e.target.value.trim();
                     if (DECIMAL_INPUT.test(text) && Number(text || 0) <= 100) setField("taxPercent", text);
                   }}
-                  className={`${s.priceInput} w-20 ${aiClass("taxPercent")}`}
+                  className={`${s.priceInput} !pl-3 !pr-8 w-24 ${aiClass("taxPercent")}`}
                 />
                 <span className={s.priceSuffix} aria-hidden="true">%</span>
               </div>

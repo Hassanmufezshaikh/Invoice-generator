@@ -35,7 +35,7 @@ function mailtoFor(tone, inv, data) {
   const amount = formatMoney(total, data.currency);
   const num = data.invoiceNumber || "your invoice";
   const due = formatDate(data.dueDate);
-  const first = (data.client.name || "").split(/\s+/)[0] || "there";
+  const first = (data.client.name || "").trim() || "there";
   const sender = data.signatureName || data.from.name || "";
   const late = -(daysFromToday(data.dueDate) ?? 0);
   const lines = data.items.map((it) => `- ${it.description || "Item"}: ${formatMoney(Number(it.qty || 0) * Number(it.unitPrice || 0), data.currency)}`).join("\n");
@@ -44,7 +44,7 @@ function mailtoFor(tone, inv, data) {
   let body;
   if (tone === "friendly") {
     subject = `Friendly reminder: invoice ${num}`;
-    body = `Hi ${first},\n\nJust a friendly reminder that invoice ${num} for ${amount}${due ? ` was due on ${due}` : " is still open"}. If you've already paid, thank you, and please ignore this note.\n\nI've attached the invoice again in case it's handy.\n\nThanks,\n${sender}`;
+    body = `Hi ${first},\n\nJust a friendly reminder that invoice ${num} for ${amount}${due ? ` ${late > 0 ? "was" : "is"} due on ${due}` : " is still open"}. If you've already paid, thank you, and please ignore this note.\n\nI've attached the invoice again in case it's handy.\n\nThanks,\n${sender}`;
   } else if (tone === "firm") {
     const by = formatDate(addDaysISO(todayISO(), 7));
     subject = `Overdue: invoice ${num} (${amount})`;
@@ -191,8 +191,8 @@ export default function InvoicePreview() {
   }
 
   function goToEdit() {
-    setNavState(invoice._id || invoice.id, invoice);
-    router.push(`/app/invoices/${encodeURIComponent(invoice._id || invoice.id)}/edit`);
+    setNavState(invoice.invoiceNumber || invoice._id || invoice.id, invoice);
+    router.push(`/app/invoices/${encodeURIComponent(invoice.invoiceNumber || invoice._id || invoice.id)}/edit`);
   }
 
   if (state === "loading") {
@@ -266,12 +266,12 @@ export default function InvoicePreview() {
         </div>
       </div>
 
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_280px] items-start">
+      <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_280px] items-start">
         <div id="print-area" ref={paperRef} className={paperSize === "Letter" ? s.letter : s.a4}>
           <InvoicePaper data={data} stampKey={stampKey} />
         </div>
 
-        <aside className="no-print flex flex-col gap-6 lg:sticky lg:top-24">
+        <aside className="no-print grid gap-6 sm:grid-cols-2 xl:grid-cols-1 xl:sticky xl:top-24 items-start">
           <section className={s.panel} aria-labelledby="send-title">
             <h2 id="send-title" className={s.panelTitle}>Send it</h2>
             <div className="mt-3 relative" ref={mailRef}>

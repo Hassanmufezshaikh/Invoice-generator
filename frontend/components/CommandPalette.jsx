@@ -16,15 +16,12 @@ import {
 import { API_BASE, apiFetch } from "@/lib/api";
 import { setNavState } from "@/lib/navState";
 import { dueInfo, formatMoney, isOutstanding } from "@/lib/format";
-import { useToast } from "@/components/fx/Toaster";
-import { play } from "@/lib/sound";
-import { celebrateFirstPaid } from "@/components/fx/confetti";
+import { useInvoiceActions } from "@/lib/useInvoiceActions";
 
 // Ctrl/⌘ + K anywhere in the app: jump to pages, invoices and clients, start
 // a new invoice (blank, with AI, or for a past client) or mark an invoice paid.
 export default function CommandPalette({ open, onOpenChange }) {
   const router = useRouter();
-  const toast = useToast();
   const inputRef = useRef(null);
   const listRef = useRef(null);
   const [query, setQuery] = useState("");
@@ -84,25 +81,13 @@ export default function CommandPalette({ open, onOpenChange }) {
     [close, router]
   );
 
+  const { setStatus } = useInvoiceActions({ onChange: () => window.dispatchEvent(new CustomEvent("invoices:changed")) });
   const markPaid = useCallback(
-    async (inv) => {
+    (inv) => {
       close();
-      try {
-        const res = await apiFetch(`${API_BASE}/api/invoices/${encodeURIComponent(inv._id)}`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ status: "paid" }),
-        });
-        if (!res.ok) throw new Error();
-        play("pop");
-        celebrateFirstPaid();
-        toast({ message: `${inv.invoiceNumber} marked paid`, tone: "success" });
-        window.dispatchEvent(new CustomEvent("invoices:changed"));
-      } catch {
-        toast({ message: `Couldn't mark ${inv.invoiceNumber} paid. Try again from the invoice.`, tone: "error" });
-      }
+      setStatus(inv, "paid");
     },
-    [close, toast]
+    [close, setStatus]
   );
 
   const items = useMemo(() => {
