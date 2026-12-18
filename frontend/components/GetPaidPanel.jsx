@@ -197,7 +197,7 @@ export default function GetPaidPanel({ invoice, data, profile, onChange }) {
                 <FileWarning className="w-4 h-4" aria-hidden="true" /> Prepare the demand notice
               </Link>
               <Link href={invoicePath(invoice, "/samadhaan")} className={s.textLink}>
-                <Landmark className="w-4 h-4" aria-hidden="true" /> MSME Samadhaan filing pack
+                <Landmark className="w-4 h-4" aria-hidden="true" /> Delayed-payment filing pack (MSME ODR)
               </Link>
             </div>
           )}
