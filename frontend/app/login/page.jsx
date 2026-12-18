@@ -37,11 +37,15 @@ function LoginForm() {
   return (
     <div className={loginStyles.root}>
       <div className={loginStyles.container}>
+        <Link href="/" className="flex items-center justify-center gap-2.5 mb-6 rounded-lg">
+          <img src="/logo.png" alt="" className="w-9 h-9 object-contain" />
+          <span className="font-display font-extrabold text-lg">PromptToInvoice</span>
+        </Link>
         <div className={loginStyles.formContainer}>
           <h1 className={loginStyles.title}>Welcome back</h1>
-          <p className={loginStyles.subtitle}>Sign in to your account</p>
+          <p className={loginStyles.subtitle}>Sign in to see who owes you.</p>
 
-          {error && <div className={loginStyles.error}>{error}</div>}
+          {error && <div className={loginStyles.error} role="alert">{error}</div>}
 
           <form className={loginStyles.form} onSubmit={onSubmit}>
             <div className={loginStyles.formGroup}>
@@ -79,6 +83,8 @@ function LoginForm() {
                   type="button"
                   className={loginStyles.passwordToggle}
                   onClick={() => setShowPassword((s) => !s)}
+                  aria-pressed={showPassword}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
                 >
                   {showPassword ? "Hide" : "Show"}
                 </button>
@@ -90,7 +96,7 @@ function LoginForm() {
               className={loginStyles.submitButton}
               disabled={submitting}
             >
-              {submitting ? "Signing in..." : "Sign in"}
+              {submitting ? "Signing in…" : "Sign in"}
             </button>
           </form>
 

@@ -1,16 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 import { Volume2, VolumeX } from "lucide-react";
 import { isSoundOn, onSoundChange, setSoundOn } from "@/lib/sound";
 
 export default function SoundToggle({ className = "" }) {
-  const [on, setOn] = useState(false);
-
-  useEffect(() => {
-    setOn(isSoundOn());
-    return onSoundChange(setOn);
-  }, []);
+  // Off on the server and for the first paint; then follows localStorage.
+  const on = useSyncExternalStore(onSoundChange, isSoundOn, () => false);
 
   return (
     <button

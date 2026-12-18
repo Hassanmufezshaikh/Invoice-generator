@@ -274,102 +274,19 @@ export const createInvoiceCustomStyles = {
   currencySymbol: "text-lg font-semibold"
 };
 
-// src/assets/dummyStyles.js (add these to the existing export)
 export const appShellStyles = {
-  // Layout
-  root: "min-h-screen bg-gradient-to-br from-gray-50 via-blue-50/30 to-indigo-50/20",
-  layout: "lg:flex",
-  
-  // Desktop Sidebar
-  sidebar: "hidden lg:block bg-white/80 backdrop-blur-xl border-r border-gray-200/60 transition-all duration-500 ease-in-out relative",
-  sidebarCollapsed: "w-20",
-  sidebarExpanded: "w-80",
-  sidebarGradient: "absolute inset-0 bg-gradient-to-b from-blue-50/5 to-transparent pointer-events-none",
-  sidebarContainer: "px-6 py-8 h-full flex flex-col justify-between relative z-10",
-  
-  // Logo Area
-  logoContainer: "mb-12 flex items-center",
-  logoContainerCollapsed: "justify-center",
-  logoLink: "inline-flex items-center group transition-all duration-300",
-  logoImage: "h-16 w-16 object-contain drop-shadow-sm",
-  logoTextContainer: "",
-  logoText: "font-bold text-3xl bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent",
-  logoUnderline: "h-0.5 w-0 group-hover:w-full bg-gradient-to-r from-blue-500 to-indigo-500 transition-all duration-500 mt-1",
-  collapseButton: "p-2 ml-7 rounded-lg border border-gray-200 bg-white/50 hover:bg-white hover:shadow-md transition-all duration-300 group",
-  
-  // Navigation
-  nav: "space-y-2",
-  sidebarLink: "group flex items-center gap-3 px-3 py-3 rounded-xl text-sm font-medium transition-all duration-300 ease-out",
-  sidebarLinkCollapsed: "justify-center",
-  sidebarLinkActive: "bg-gradient-to-r from-blue-50 to-indigo-50 text-blue-700 shadow-sm border border-blue-100",
-  sidebarLinkInactive: "text-gray-600 hover:text-gray-900 hover:bg-white hover:shadow-md",
-  sidebarIcon: "transition-all duration-300",
-  sidebarIconActive: "text-blue-600 scale-110",
-  sidebarIconInactive: "text-gray-400 group-hover:text-gray-600 group-hover:scale-105",
-  sidebarText: "flex-1 transition-all duration-300",
-  sidebarActiveIndicator: "w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse",
-  
-  // User Area
-  userSection: "mt-auto",
-  userDivider: "border-t border-gray-200/60 pt-6",
-  userDividerCollapsed: "px-1",
-  userDividerExpanded: "px-2",
-  logoutButton: "w-full flex items-center gap-3 px-3 py-3 rounded-xl text-sm font-medium text-red-600 hover:bg-red-50 hover:shadow-sm transition-all duration-300 group",
-  logoutIcon: "w-5 h-5 group-hover:scale-110 transition-transform",
-  collapseSection: "mt-4 flex justify-center",
-  collapseButtonInner: "flex items-center gap-2 px-3 py-2 rounded-lg border border-gray-200 hover:border-gray-300 hover:bg-white transition-all duration-300 text-xs text-gray-600 hover:text-gray-800",
-  collapseButtonCollapsed: "justify-center w-10",
-  
-  // Mobile Sidebar
-  mobileOverlay: "lg:hidden fixed inset-0 z-50",
-  mobileBackdrop: "absolute inset-0 bg-black/40 backdrop-blur-sm transition-opacity duration-300",
-  mobileSidebar: "absolute inset-y-0 left-0 w-80 bg-white/90 backdrop-blur-xl border-r border-gray-200/60 p-6 overflow-auto transform transition-transform duration-300",
-  mobileHeader: "mb-8 flex items-center justify-between",
-  mobileLogoLink: "inline-flex items-center",
-  mobileLogoImage: "h-10 w-10 object-contain",
-  mobileLogoText: "font-bold text-xl ml-3 bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent",
-  mobileCloseButton: "p-2 rounded-lg border border-gray-200 hover:border-gray-300 hover:bg-white transition-all duration-300",
-  mobileCloseIcon: "w-5 h-5 text-gray-600",
-  mobileNav: "space-y-2",
-  mobileNavLink: "flex items-center gap-3 px-3 py-3 rounded-xl text-sm font-medium transition-all duration-300",
-  mobileNavLinkActive: "bg-gradient-to-r from-blue-50 to-indigo-50 text-blue-700 border border-blue-100",
-  mobileNavLinkInactive: "text-gray-600 hover:text-gray-900 hover:bg-white hover:shadow-sm",
-  mobileLogoutSection: "mt-8 border-t border-gray-200/60 pt-6",
-  mobileLogoutButton: "w-full flex items-center gap-3 px-3 py-3 rounded-xl text-sm font-medium text-red-600 hover:bg-red-50 transition-all duration-300",
-  
-  // Header
-  header: "flex flex-col sm:flex-row sm:items-center justify-between px-4 sm:px-6 lg:px-8 bg-white/80 backdrop-blur-xl border-b border-gray-200/60 sticky top-0 z-40 transition-all duration-300 min-h-20",
-  headerScrolled: "shadow-sm",
-  headerNotScrolled: "shadow-none",
-  headerTopSection: "flex items-center justify-between sm:justify-start w-full sm:w-auto py-3 sm:py-0",
-  headerContent: "flex items-center gap-3 sm:gap-6",
-  mobileMenuButton: "lg:hidden inline-flex items-center justify-center p-2 sm:p-3 rounded-xl border border-gray-200 bg-white/50 hover:bg-white hover:shadow-md transition-all duration-300",
-  mobileMenuIcon: "w-5 h-5 text-gray-700",
-  desktopCollapseButton: "hidden lg:flex items-center justify-center p-2 rounded-xl border border-gray-200 bg-white/50 hover:bg-white hover:shadow-md transition-all duration-300",
-  welcomeContainer: "flex flex-col",
-  welcomeTitle: "text-lg sm:text-xl lg:text-2xl font-bold text-gray-900 tracking-tight",
-  welcomeName: "bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent",
-  welcomeSubtitle: "text-xs sm:text-sm text-gray-600 mt-0.5 sm:mt-1",
-  mobileUserAvatar: "lg:hidden flex items-center gap-2",
-  mobileAvatar: "w-8 h-8 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-white text-xs font-semibold shadow-lg",
-  
-  // Header Actions
-  headerActions: "flex items-center justify-between sm:justify-end gap-3 sm:gap-4 pb-3 sm:pb-0 border-t border-gray-100 sm:border-t-0 pt-3 sm:pt-0",
-  ctaButton: "group inline-flex  items-center gap-2 sm:gap-3 px-4 sm:px-6 py-2 sm:py-3 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-semibold shadow-lg hover:shadow-xl transform hover:scale-105 transition-all duration-300 hover:from-blue-700 hover:to-indigo-700 text-sm sm:text-base flex-1 sm:flex-none justify-center",
-  ctaIcon: "w-4 h-4 text-white",
-  ctaArrow: "w-0 group-hover:w-2 group-hover:ml-1 transition-all duration-300 overflow-hidden hidden sm:block",
-  userSectionDesktop: " lg:flex md:flex items-center gap-4 pl-4 border-l border-gray-200/60",
-  userInfo: "hidden sm:block text-right",
-  userName: "text-sm font-medium text-gray-900",
-  userEmail: "text-xs text-gray-500",
-  userAvatarContainer: "relative ",
-  userAvatar: "w-12 h-12 rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-white font-semibold shadow-lg transform hover:scale-105 transition-all duration-300 cursor-pointer group",
-  userAvatarBorder: "absolute inset-0 rounded-2xl border-2 border-white/20 group-hover:border-white/40 transition-all duration-300",
-  userStatus: "absolute -bottom-1 -right-1 w-4 h-4 bg-emerald-400 rounded-full border-2 border-white shadow-sm",
-  
-  // Main Content
-  main: "p-4 sm:p-6 lg:p-8",
-  mainContainer: "max-w-7xl mx-auto"
+  root: "min-h-screen bg-desk text-ink flex",
+  sidebar: "hidden lg:flex sticky top-0 h-screen shrink-0 flex-col px-4 py-4 border-r border-line bg-desk transition-[width] duration-300",
+  navLink: "relative flex items-center gap-3 min-h-[44px] px-3 rounded-xl font-bold text-[15px] transition-colors",
+  navLinkCompact: "justify-center px-0",
+  navLinkActive: "bg-paper text-ink shadow-soft",
+  navLinkInactive: "text-ink-soft hover:text-ink hover:bg-paper/60",
+  header: "no-print sticky top-0 z-30 flex items-center justify-between gap-3 h-16 px-4 sm:px-6 lg:px-8 bg-desk/90 backdrop-blur border-b border-line",
+  iconButton: "w-10 h-10 rounded-xl flex items-center justify-center text-ink-soft hover:text-ink hover:bg-paper",
+  searchButton: "flex items-center gap-2 min-h-[40px] w-full max-w-[360px] px-3 rounded-xl bg-paper text-ink-soft text-sm border border-line hover:border-ink-faint shadow-soft",
+  kbd: "ml-auto hidden sm:inline-flex items-center px-1.5 py-0.5 rounded-md bg-desk text-[11px] text-ink-soft font-bold border border-line",
+  ctaButton: "inline-flex items-center gap-2 min-h-[40px] px-4 rounded-xl bg-ultra text-white font-bold text-[15px] shadow-press hover:bg-ultra-dark active:translate-y-[1px] active:shadow-none",
+  main: "flex-1 px-4 sm:px-6 lg:px-10 py-6 lg:py-10 w-full max-w-[1280px] mx-auto",
 };
 
 // Add to src/assets/dummyStyles.js (after the existing styles)
@@ -576,180 +493,19 @@ export const invoicesStyles = {
 // Add to src/assets/dummyStyles.js (after the existing styles)
 
 export const featuresStyles = {
-  // Section
-  section: "relative py-24 bg-gradient-to-b from-gray-50 to-white overflow-hidden",
-  
-  // Background Elements
-  backgroundBlob1: "absolute top-0 left-0 w-72 h-72 bg-blue-100 rounded-full mix-blend-multiply filter blur-xl opacity-70 animate-blob",
-  backgroundBlob2: "absolute top-0 right-0 w-72 h-72 bg-emerald-100 rounded-full mix-blend-multiply filter blur-xl opacity-70 animate-blob animation-delay-2000",
-  backgroundBlob3: "absolute -bottom-8 left-20 w-72 h-72 bg-amber-100 rounded-full mix-blend-multiply filter blur-xl opacity-70 animate-blob animation-delay-4000",
-  
-  // Container
-  container: "relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8",
-  
-  // Header
-  headerContainer: "text-center max-w-3xl mx-auto mb-20",
-  badge: "inline-flex items-center px-4 py-2 rounded-full bg-blue-50 border border-blue-100 mb-6",
-  badgeDot: "w-2 h-2 bg-blue-500 rounded-full mr-2 animate-pulse",
-  badgeText: "text-sm font-medium text-blue-700",
-  title: "text-2xl md:text-5xl lg:text-5xl xl:text-5xl font-bold text-gray-900 tracking-tight",
-  titleGradient: "bg-gradient-to-r from-blue-600 to-emerald-600 bg-clip-text text-transparent",
-  subtitle: "mt-6 text-md md:text-xl lg:text-xl xl:text-xl text-gray-600 leading-relaxed max-w-2xl mx-auto",
-  
-  // Features Grid
-  featuresGrid: "mt-16 grid md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3 gap-8 relative",
-  
-  // Feature Card
-  featureCard: "group relative bg-white/80 backdrop-blur-sm rounded-2xl p-8 border border-white/60 shadow-sm hover:shadow-2xl transition-all duration-500 ease-out hover:-translate-y-2 overflow-hidden",
-  featureCardGradient: "absolute inset-0 bg-gradient-to-br from-blue-50/50 to-emerald-50/50 opacity-0 group-hover:opacity-100 transition-opacity duration-500",
-  featureCardBorder: "absolute inset-0 rounded-2xl bg-gradient-to-r from-blue-500 to-emerald-500 opacity-0 group-hover:opacity-5 transition-opacity duration-500",
-  featureCardContent: "relative flex items-start gap-6",
-  featureCardIconContainer: "flex-shrink-0 w-10 h-10 lg:w-8 lg:h-8 xl:w-10 xl:h-10 flex items-center justify-center rounded-xl bg-gradient-to-br from-blue-500 to-emerald-500 text-white shadow-lg group-hover:shadow-xl group-hover:scale-110 transition-all duration-300",
-  featureCardTextContainer: "flex-1",
-  featureCardTitle: "text-sm whitespace-nowrap md:text-lg lg:text-sm xl:text-xl font-bold text-gray-900 group-hover:text-blue-600 transition-colors duration-300",
-  featureCardDescription: "mt-3 text-sm text-gray-600 leading-relaxed group-hover:text-gray-700 transition-colors duration-300",
-  featureCardCta: "mt-4 flex items-center text-blue-500 opacity-0 group-hover:opacity-100 transform translate-x-2 group-hover:translate-x-0 transition-all duration-300",
-  featureCardCtaText: "text-sm font-medium",
-  featureCardCtaIcon: "w-4 h-4 ml-1 transform group-hover:translate-x-1 transition-transform duration-300",
-  
-  // Bottom CTA
-  bottomCtaContainer: "mt-16 text-center",
-  bottomCtaButton: "group inline-flex items-center px-8 py-4 bg-gradient-to-r from-blue-600 to-emerald-600 hover:from-blue-700 hover:to-emerald-700 text-white font-semibold rounded-2xl shadow-lg hover:shadow-xl transform hover:-translate-y-0.5 transition-all duration-300",
-  bottomCtaButtonText: "Explore All Features",
-  bottomCtaButtonIcon: "w-5 h-5 ml-2 transform group-hover:translate-x-1 transition-transform duration-300"
+  section: "px-4 sm:px-6 py-16 lg:py-20",
+  container: "max-w-[1200px] mx-auto",
+  title: "m-0 font-display font-extrabold text-3xl sm:text-4xl tracking-[-0.01em] max-w-[20ch]",
+  step: "paper p-6",
 };
 
-// src/assets/dummyStyles.js (add these to the existing export)
 export const heroStyles = {
-  // Section
-  section: "relative min-h-screen pb-16 flex items-center justify-center overflow-hidden bg-gradient-to-br from-slate-50 via-blue-50/30 to-indigo-50/20",
-  
-  // Background Elements
-  bgElement1: "absolute top-1/4 -left-10 w-72 h-72 rounded-full blur-3xl opacity-60 bg-gradient-to-r from-blue-200/40 to-cyan-300/40 animate-float-slow",
-  bgElement2: "absolute bottom-1/4 -right-10 w-96 h-96 rounded-full blur-3xl opacity-50 bg-gradient-to-r from-violet-200/30 to-fuchsia-300/30 animate-float-medium",
-  bgElement3: "absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[500px] h-[500px] rounded-full blur-3xl opacity-20 bg-gradient-to-r from-emerald-200/20 to-teal-300/20 animate-pulse-slow",
-  
-  // Grid Pattern
-  gridPattern: "absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.8)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.8)_1px,transparent_1px)] bg-[size:64px_64px] [mask-image:radial-gradient(ellipse_80%_50%_at_50%_50%,black,transparent)]",
-  
-  // Container
-  container: "relative max-w-7xl mx-auto px-6 py-24 lg:py-32",
-  grid: "grid lg:grid-cols-2 gap-16 lg:gap-24 items-center",
-  
-  // Content Column
-  content: "space-y-8 lg:space-y-10",
-  contentInner: "space-y-6",
-  
-  // Badge
-  badge: "inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-white/80 backdrop-blur-xl border border-gray-200/60 shadow-sm",
-  badgeDot: "w-2 h-2 rounded-full bg-gradient-to-r from-emerald-400 to-cyan-500 animate-pulse",
-  badgeText: "text-sm font-medium text-gray-700",
-  
-  // Heading
-  heading: "text-4xl lg:text-6xl xl:text-7xl font-bold leading-tight tracking-tight",
-  headingLine1: "bg-gradient-to-r from-gray-900 to-gray-700 bg-clip-text text-transparent",
-  headingLine2: "bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600 bg-clip-text text-transparent",
-  headingLine3: "text-gray-600",
-  
-  // Description
-  description: "text-xl lg:text-2xl text-gray-600 leading-relaxed max-w-2xl",
-  descriptionHighlight: "font-semibold text-gray-700",
-  
-  // CTA Buttons
-  ctaContainer: "flex flex-col sm:flex-row sm:items-center gap-4 lg:gap-6",
-  primaryButton: "group relative inline-flex items-center justify-center gap-3 px-8 lg:px-10 py-4 lg:py-5 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-semibold shadow-2xl hover:shadow-3xl transform hover:scale-105 transition-all duration-300 hover:from-blue-700 hover:to-indigo-700 overflow-hidden",
-  primaryButtonOverlay: "absolute inset-0 bg-gradient-to-r from-white/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300",
-  primaryButtonText: "relative",
-  primaryButtonIcon: "w-5 h-5 relative group-hover:translate-x-1 transition-transform duration-300",
-  secondaryButton: "group inline-flex items-center justify-center gap-2 px-8 lg:px-10 py-4 lg:py-5 rounded-2xl bg-white/80 backdrop-blur-xl border border-gray-200/60 text-gray-700 font-semibold shadow-lg hover:shadow-xl transform hover:scale-105 transition-all duration-300 hover:border-gray-300/60",
-  secondaryButtonIcon: "w-5 h-5 group-hover:translate-y-0.5 transition-transform duration-300",
-  
-  // Feature Highlights
-  featuresGrid: "grid grid-cols-1 sm:grid-cols-3 gap-4 lg:gap-6 pt-6 lg:pt-8",
-  featureItem: "flex items-center gap-3 group",
-  featureIcon: "w-12 h-12 rounded-xl bg-white/80 backdrop-blur-xl border border-gray-200/60 flex items-center justify-center text-xl shadow-lg group-hover:scale-110 transition-transform duration-300",
-  featureText: "",
-  featureLabel: "font-semibold text-gray-900",
-  featureDesc: "text-sm text-gray-600",
-  
-   demoColumn: "relative w-full",
-  demoFloating1:
-    "hidden sm:block absolute -top-6 -left-6 w-16 h-16 sm:w-20 sm:h-20 md:w-24 md:h-24 rounded-2xl bg-gradient-to-br from-blue-100 to-cyan-100 blur-xl opacity-60 animate-float-slow pointer-events-none",
-  demoFloating2:
-    "hidden sm:block absolute -bottom-8 -right-8 w-20 h-20 sm:w-24 sm:h-24 md:w-32 md:h-32 rounded-2xl bg-gradient-to-br from-violet-100 to-purple-100 blur-xl opacity-40 animate-float-medium pointer-events-none",
-  demoContainer: "relative group w-full",
-
-  // Main Demo Card
-  demoCard:
-    "bg-white/90 backdrop-blur-xl rounded-2xl sm:rounded-3xl shadow-lg sm:shadow-2xl border border-gray-200/60 p-4 sm:p-6 md:p-8 transform transition-all duration-500 group-hover:scale-[1.02] group-hover:shadow-3xl w-full",
-  cardHeader:
-    "flex flex-col sm:flex-row items-start sm:items-center justify-between pb-4 sm:pb-6 border-b border-gray-200/60 gap-3",
-  cardLogoContainer: "flex items-center gap-2 sm:gap-3",
-  cardLogo:
-    "w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-white font-bold text-xs sm:text-sm",
-  cardClient: "flex flex-col",
-  cardClientName: "font-bold text-gray-900 text-base sm:text-lg",
-  cardClientGst: "text-xs sm:text-sm text-gray-500",
-  cardInvoiceInfo: "text-right mt-3 sm:mt-0",
-  cardInvoiceLabel: "text-xs font-semibold text-gray-500 uppercase tracking-wider",
-  cardInvoiceNumber: "font-bold text-gray-900 text-base sm:text-lg",
-  cardStatus:
-    "text-xs sm:text-sm text-emerald-600 font-medium bg-emerald-50 px-2 py-1 rounded-full mt-1",
-
-  // Invoice Items
-  itemsContainer: "py-6 space-y-4",
-  itemRow:
-    "flex justify-between items-center group/item hover:bg-gray-50/50 p-2 sm:p-3 rounded-lg transition-colors duration-200",
-  itemDot:
-    "w-2 h-2 sm:w-2 sm:h-2 rounded-full bg-gradient-to-r from-blue-500 to-cyan-500 group-hover/item:scale-150 transition-transform duration-300",
-  itemDescription: "text-gray-700 font-medium text-sm sm:text-base",
-  itemAmount: "font-semibold text-gray-900 text-sm sm:text-base",
-
-  // Calculation Breakdown
-  calculationContainer: "space-y-3 pt-4 border-t border-gray-200/60",
-  calculationRow: "flex justify-between text-sm sm:text-base",
-  calculationLabel: "text-gray-600 text-sm sm:text-base",
-  calculationValue: "font-medium text-gray-900 text-sm sm:text-base",
-  totalRow:
-    "flex justify-between text-lg sm:text-xl font-bold pt-3 border-t border-gray-200/60",
-  totalLabel: "text-gray-900",
-  totalValue:
-    "bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent text-lg sm:text-xl font-bold",
-
-  // Action Buttons
-  actionButtons: "flex flex-col sm:flex-row gap-3 pt-6",
-  previewButton:
-    "flex-1 px-4 py-3 rounded-xl border border-gray-300 text-gray-700 font-medium hover:bg-gray-50 hover:border-gray-400 transition-all duration-200 group/btn text-sm sm:text-base",
-  previewButtonText:
-    "group-hover/btn:translate-x-1 transition-transform duration-200 inline-block",
-  sendButton:
-    "flex-1 px-4 py-3 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-medium shadow-lg hover:shadow-xl transform hover:scale-105 transition-all duration-200 group/btn text-sm sm:text-base",
-  sendButtonText:
-    "group-hover/btn:translate-x-1 transition-transform duration-200 inline-block",
-
-  // AI Indicator
-  aiIndicator:
-    "absolute -bottom-6 left-1/2 -translate-x-1/2 xl:translate-y-8 lg:translate-y-8 md:translate-y-3 translate-y-13 bg-white/90 backdrop-blur-xl rounded-2xl px-4 py-2 sm:px-4 sm:py-3 shadow-lg border border-gray-200/60 text-sm sm:text-base",
-  aiIndicatorContent: "flex items-center gap-2 text-sm sm:text-base text-gray-600",
-  aiIndicatorDot: "w-2 h-2 rounded-full bg-emerald-400 animate-pulse",
-  aiIndicatorText: "font-medium text-gray-900 text-sm sm:text-base",
-
-  // Decorative Accents
-  cornerAccent1:
-    "hidden sm:block absolute -top-2 -right-2 w-5 h-5 sm:w-6 sm:h-6 border-t-2 border-r-2 border-blue-500 rounded-tr-2xl opacity-0 group-hover:opacity-100 transition-opacity duration-500",
-  cornerAccent2:
-    "hidden sm:block absolute -bottom-2 -left-2 w-5 h-5 sm:w-6 sm:h-6 border-b-2 border-l-2 border-indigo-500 rounded-bl-2xl opacity-0 group-hover:opacity-100 transition-opacity duration-500",
-
-  // Card Background
-  cardBackground:
-    "absolute inset-0 -z-10 bg-gradient-to-br from-blue-50/30 to-indigo-100/20 rounded-2xl sm:rounded-3xl blur-xl transform scale-100 sm:scale-105",
-
-  // Scroll Indicator
-  scrollIndicator: "absolute bottom-6 sm:bottom-8 left-1/2 -translate-x-1/2 translate-y-18 sm:translate-y-20",
-  scrollContainer: "flex flex-col items-center pt-10 gap-2 text-gray-400",
-  scrollText: "text-sm font-medium",
-  scrollBar: "w-5 h-8 sm:w-6 sm:h-10 border-2 border-gray-300 rounded-full flex justify-center",
-  scrollDot: "w-1 h-3 bg-gray-400 rounded-full mt-2 animate-bounce"
+  section: "px-4 sm:px-6 pt-12 pb-16 lg:pt-20 lg:pb-24",
+  container: "max-w-[1200px] mx-auto grid gap-12 lg:grid-cols-[1fr_1fr] items-center",
+  heading: "m-0 font-display font-extrabold text-[2.6rem] leading-[1.05] sm:text-6xl tracking-[-0.02em] text-ink",
+  lead: "m-0 text-lg sm:text-xl text-ink-soft leading-relaxed",
+  primary: "inline-flex items-center gap-2 min-h-[52px] px-6 rounded-2xl bg-ultra text-white font-bold text-lg shadow-press hover:bg-ultra-dark active:translate-y-[1px] active:shadow-none",
+  secondary: "inline-flex items-center min-h-[52px] px-6 rounded-2xl bg-paper text-ink font-bold text-lg border border-line shadow-soft hover:border-ink-faint",
 };
 
 // Add to src/assets/dummyStyles.js (after the existing styles)
@@ -851,106 +607,20 @@ export const invoicePreviewStyles = {
   emptyStateMessage: "text-gray-600 mt-2 max-w-md mx-auto",
   emptyStateButton: "inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-semibold hover:from-blue-700 hover:to-indigo-700 transition-all duration-200 shadow-lg"
 };
-// src/assets/dummyStyles.js (add these to the existing export)
 export const pricingStyles = {
-  // Section
-  section: "relative py-24 bg-gradient-to-b from-gray-50 to-white overflow-hidden",
-  
-  // Background Elements
-  bgElement1: "absolute top-0 left-0 w-72 h-72 bg-blue-100 rounded-full mix-blend-multiply filter blur-xl opacity-70 animate-blob",
-  bgElement2: "absolute top-0 right-0 w-72 h-72 bg-indigo-100 rounded-full mix-blend-multiply filter blur-xl opacity-70 animate-blob animation-delay-2000",
-  bgElement3: "absolute -bottom-8 left-20 w-72 h-72 bg-violet-100 rounded-full mix-blend-multiply filter blur-xl opacity-70 animate-blob animation-delay-4000",
-  
-  // Container
-  container: "relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8",
-  
-  // Header Section
-  headerContainer: "text-center max-w-3xl mx-auto mb-16",
-  badge: "inline-flex items-center px-4 py-2 rounded-full bg-blue-50 border border-blue-100 mb-6",
-  badgeDot: "w-2 h-2 bg-blue-500 rounded-full mr-2 animate-pulse",
-  badgeText: "text-sm font-medium text-blue-700",
-  title: "text-2xl md:text-5xl lg:text-5xl xl:text-5xl font-bold text-gray-900 tracking-tight mb-6",
-  titleGradient: "bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent",
-  description: "text-md md:text-xl lg:text-xl xl:text-xl text-gray-600 leading-relaxed max-w-2xl mx-auto mb-8",
-  
-  // Billing Toggle
-  billingToggle: "inline-flex items-center bg-white/80 backdrop-blur-sm rounded-2xl p-2 border border-gray-200/60 shadow-sm",
-  billingButton: "px-6 py-3 rounded-xl font-semibold transition-all duration-300",
-  billingButtonActive: "bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg",
-  billingButtonInactive: "text-gray-600 hover:text-gray-900",
-  billingBadge: "ml-2 text-sm line-clamp-2 md:line-clamp-0 lg:line-clamp-0 xl:line-clamp-0 bg-emerald-100 text-emerald-700 px-2 py-1 rounded-full",
-  
-  // Pricing Grid
-  grid: "grid md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3 gap-10 lg:gap-6 relative",
-  
-  // Additional Info
-  additionalInfo: "mt-16 text-center",
-  featuresCard: "bg-white/80 backdrop-blur-sm rounded-2xl p-8 border border-gray-200/60 shadow-sm max-w-2xl mx-auto",
-  featuresTitle: "text-2xl font-bold text-gray-900 mb-4",
-  featuresGrid: "grid sm:grid-cols-2 gap-4 text-gray-600",
-  featureItem: "flex items-center gap-3",
-  featureDot: "w-2 h-2 rounded-full bg-blue-500",
-  
-  // FAQ CTA
-  faqCta: "mt-12 text-center",
-  faqText: "text-gray-600 mb-6",
-  contactLink: "text-blue-600 font-semibold hover:text-blue-700 transition-colors duration-300"
-};
-
-export const pricingCardStyles = {
-  // Card Container
-  card: "group relative bg-white/80 backdrop-blur-sm rounded-3xl p-8 border transition-all duration-500 ease-out hover:-translate-y-2 overflow-hidden",
-  cardPopular: "border-blue-300/60 border-4 shadow-2xl scale-105 overflow-visible z-10",
-  cardRegular: "border-white/60 border-4 shadow-sm hover:shadow-2xl overflow-hidden",
-  
-  // Popular Badge
-  popularBadge: "absolute -top-4 left-1/2 -translate-x-1/2 z-40",
-  popularBadgeContent: "bg-gradient-to-r from-amber-500 to-orange-600 text-white px-4 py-1 rounded-full text-sm font-semibold shadow-lg",
-  
-  // Gradient Overlay
-  gradientOverlay: "absolute inset-0 bg-gradient-to-br from-blue-50/30 to-indigo-50/20 opacity-60 z-0 pointer-events-none rounded-3xl",
-  
-  // Animated Border
-  animatedBorder: "absolute inset-0 rounded-3xl bg-gradient-to-r from-blue-500 to-indigo-500 opacity-0 group-hover:opacity-5 transition-opacity duration-500 z-10",
-  
-  // Content
-  content: "relative z-20",
-  
-  // Header
-  header: "text-center mb-8",
-  title: "text-2xl font-bold",
-  titlePopular: "text-gray-900",
-  titleRegular: "text-gray-800",
-  description: "text-gray-600 mt-2",
-  
-  // Price
-  priceContainer: "text-center mb-8",
-  priceWrapper: "flex items-baseline justify-center gap-1",
-  price: "text-4xl lg:text-5xl font-bold",
-  pricePopular: "bg-gradient-to-r from-rose-600 to-indigo-600 bg-clip-text",
-  priceRegular: "text-gray-900",
-  period: "text-gray-500 text-lg",
-  annualBadge: "text-sm text-emerald-600 font-medium bg-emerald-50 px-3 py-1 rounded-full mt-2 inline-block",
-  
-  // Features
-  featuresList: "space-y-4 mb-8",
-  featureItem: "flex items-center gap-3 text-gray-600",
-  featureIcon: "w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0",
-  featureIconPopular: "bg-blue-100 text-blue-600",
-  featureIconRegular: "bg-gray-100 text-gray-500",
-  featureText: "text-sm lg:text-base",
-  
-  // CTA Button
-  ctaButton: "w-full py-4 px-6 rounded-3xl font-semibold transition-all cursor-pointer duration-300 group/btn",
-  ctaButtonPopular: "bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-lg hover:shadow-xl hover:from-blue-700 hover:to-indigo-700 transform ",
-  ctaButtonRegular: "bg-white border border-gray-300 text-gray-700 hover:border-gray-400 hover:bg-gray-50",
-  ctaButtonText: "inline-block transition-transform duration-300",
-  ctaButtonTextPopular: "group-hover/btn:translate-x-1",
-  ctaButtonTextRegular: "group-hover/btn:translate-y-0.5",
-  
-  // Decorative Accents
-  cornerAccent1: "absolute -top-2 -right-2 w-6 h-6 border-t-2 border-r-2 border-blue-500 rounded-tr-2xl opacity-0 group-hover:opacity-100 transition-opacity duration-500 z-30",
-  cornerAccent2: "absolute -bottom-2 -left-2 w-6 h-6 border-b-2 border-l-2 border-indigo-500 rounded-bl-2xl opacity-0 group-hover:opacity-100 transition-opacity duration-500 z-30"
+  section: "px-4 sm:px-6 py-16 lg:py-24 bg-desk-deep",
+  container: "max-w-[1200px] mx-auto",
+  title: "m-0 font-display font-extrabold text-3xl sm:text-4xl tracking-[-0.01em]",
+  lead: "m-0 mt-3 text-lg text-ink-soft max-w-[60ch]",
+  toggle: "mt-6 inline-flex p-1 rounded-xl bg-paper shadow-soft",
+  toggleButton: "min-h-[40px] px-4 rounded-lg font-bold text-[15px]",
+  toggleActive: "bg-ink text-white",
+  toggleInactive: "text-ink-soft hover:text-ink",
+  card: "relative flex flex-col p-7 rounded-2xl bg-paper shadow-card",
+  cardPopular: "ring-2 ring-ultra shadow-lift lg:-translate-y-2",
+  popular: "m-0 mb-3 self-start px-2.5 py-1 rounded-full bg-ultra-soft text-ultra-dark text-sm font-bold",
+  ctaPrimary: "min-h-[48px] rounded-xl bg-ultra text-white font-bold shadow-press hover:bg-ultra-dark",
+  ctaSecondary: "min-h-[48px] rounded-xl bg-paper text-ink font-bold border border-line hover:border-ink-faint",
 };
 
 // Add to src/assets/dummyStyles.js (after the existing styles)
@@ -989,52 +659,13 @@ export const authStyles = {
   eyeOffIcon: "w-5 h-5"
 };
 
-// src/assets/dummyStyles.js (add these to the existing export)
 export const navbarStyles = {
-  // Header
-  header: "fixed w-full z-30 bg-white/80 backdrop-blur-sm border-b border-gray-100",
-  container: "max-w-7xl mx-auto px-6",
-  nav: "flex items-center justify-between h-16",
-  
-  // Logo Section
-  logoSection: "flex items-center gap-4",
-  logoLink: "inline-flex items-center",
-  logoImage: "h-12 w-12 object-contain",
-  logoText: "font-semibold text-lg tracking-tight",
-  
-  // Desktop Navigation
-  desktopNav: "hidden md:flex items-center space-x-6 ml-6",
-  navLink: "text-sm hover:text-indigo-600 transition",
-  navLinkInactive: "text-gray-600 hover:text-indigo-600 transition",
-  
-  // Desktop Auth Buttons
-  authSection: "hidden md:flex items-center gap-4",
-  signInButton: "text-sm font-medium text-gray-700 hover:text-gray-900 transition-colors duration-200 px-4 py-2 rounded-2xl hover:bg-gray-50/80 backdrop-blur-sm",
-  signUpButton: "group relative inline-flex items-center justify-center gap-2 px-6 py-3 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-semibold shadow-lg hover:shadow-xl transform hover:scale-105 transition-all duration-300 hover:from-blue-700 hover:to-indigo-700 overflow-hidden",
-  signUpOverlay: "absolute inset-0 bg-gradient-to-r from-white/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300",
-  signUpText: "relative",
-  signUpIcon: "w-4 h-4 relative group-hover:translate-x-1 transition-transform duration-300",
-  
-  // Mobile Menu Button
-  mobileMenuButton: "md:hidden p-3 rounded-2xl bg-white/80 backdrop-blur-sm border border-gray-200/60 shadow-sm hover:shadow-md transition-all duration-300 hover:scale-105",
-  mobileMenuIcon: "relative w-6 h-6",
-  mobileMenuLine1: "absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-4 h-0.5 bg-gray-700 rounded-full transition-all duration-300",
-  mobileMenuLine1Open: "rotate-45 translate-y-0",
-  mobileMenuLine1Closed: "-translate-y-1",
-  mobileMenuLine2: "absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-4 h-0.5 bg-gray-700 rounded-full transition-all duration-300",
-  mobileMenuLine2Open: "opacity-0",
-  mobileMenuLine2Closed: "opacity-100",
-  mobileMenuLine3: "absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-4 h-0.5 bg-gray-700 rounded-full transition-all duration-300",
-  mobileMenuLine3Open: "-rotate-45 translate-y-0",
-  mobileMenuLine3Closed: "translate-y-1",
-  
-  // Mobile Menu
-  mobileMenu: "md:hidden border-t border-gray-100 bg-white/95",
-  mobileMenuContainer: "px-6 py-4 space-y-3",
-  mobileNavLink: "block text-gray-700",
-  mobileAuthSection: "pt-2",
-  mobileSignIn: "block text-gray-700 py-2",
-  mobileSignUp: "block mt-2 px-4 py-2 rounded-md bg-indigo-600 text-white text-center"
+  header: "sticky top-0 z-40 bg-desk/90 backdrop-blur border-b border-line",
+  container: "max-w-[1200px] mx-auto h-16 px-4 sm:px-6 flex items-center justify-between gap-4",
+  navLink: "px-3 py-2 rounded-lg text-[15px] font-bold text-ink-soft hover:text-ink hover:bg-paper",
+  signIn: "inline-flex items-center min-h-[40px] px-4 rounded-xl font-bold text-[15px] text-ink hover:bg-paper",
+  signUp: "inline-flex items-center min-h-[40px] px-4 rounded-xl font-bold text-[15px] bg-ultra text-white shadow-press hover:bg-ultra-dark",
+  mobileLink: "flex items-center min-h-[44px] px-3 rounded-xl font-bold text-ink hover:bg-paper",
 };
 
 // Add to src/assets/dummyStyles.js (after the existing styles)
@@ -1097,63 +728,27 @@ export const kpiCardStyles = {
   }
 };
 
-// src/assets/dummyStyles.js (add these to the existing export)
 export const loginStyles = {
-  // Layout
-  root: "min-h-screen bg-white text-gray-800 antialiased",
-  container: "flex items-center justify-center py-24 px-6",
-  
-  // Form Container
-  formContainer: "w-full max-w-md bg-white rounded-2xl shadow-lg border border-gray-100 p-8",
-  title: "text-2xl font-semibold mb-1",
-  subtitle: "text-sm text-gray-500 mb-6",
-  
-  // Error Message
-  error: "mb-4 text-sm text-red-700 bg-red-50 border border-red-100 p-3 rounded",
-  
-  // Form
-  form: "space-y-4",
-  formGroup: "",
-  label: "block text-sm font-medium text-gray-700 mb-2",
-  input: "w-full rounded-md border border-gray-200 px-3 py-2 outline-none focus:ring-2 focus:ring-indigo-200",
+  root: "min-h-screen bg-desk flex flex-col items-center justify-center px-4 py-10",
+  container: "w-full max-w-[420px]",
+  formContainer: "paper px-6 py-8 sm:px-9 sm:py-10",
+  title: "m-0 font-display font-extrabold text-3xl tracking-[-0.01em]",
+  subtitle: "m-0 mt-2 text-ink-soft",
+  error: "mt-5 px-4 py-3 rounded-xl bg-stamp-late-bg text-stamp-late-ink text-[15px] font-bold",
+  form: "mt-6 flex flex-col gap-4",
+  formGroup: "flex flex-col gap-1.5",
+  label: "text-[15px] font-bold",
+  input: "min-h-[48px] px-4 rounded-xl bg-paper border border-line text-[16px] text-ink focus:border-ultra",
   passwordContainer: "relative",
-  passwordInput: "w-full rounded-md border border-gray-200 px-3 py-2 pr-10 outline-none focus:ring-2 focus:ring-indigo-200",
-  passwordToggle: "absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-md text-gray-500 hover:text-gray-700 focus:outline-none",
-  passwordIcon: "w-5 h-5",
-  
-  // Remember Me & Forgot Password
-  formOptions: "flex items-center justify-between text-sm",
-  rememberContainer: "inline-flex items-center gap-2",
-  rememberCheckbox: "rounded border-gray-200",
-  rememberText: "text-gray-600",
-  forgotPassword: "text-indigo-600 hover:underline",
-  
-  // Submit Button
-  submitButton: "w-full inline-flex justify-center items-center px-4 py-2 rounded-md bg-indigo-600 text-white font-medium hover:bg-indigo-700 transition",
-  
-  // Sign Up Link
-  signupContainer: "mt-6 text-center text-sm text-gray-600",
-  signupLink: "text-indigo-600 hover:underline"
+  passwordInput: "w-full min-h-[48px] pl-4 pr-20 rounded-xl bg-paper border border-line text-[16px] text-ink focus:border-ultra",
+  passwordToggle: "absolute right-1.5 top-1/2 -translate-y-1/2 min-h-[36px] px-3 rounded-lg text-sm font-bold text-ultra hover:bg-ultra-soft",
+  submitButton: "mt-2 min-h-[52px] rounded-xl bg-ultra text-white font-bold text-lg shadow-press hover:bg-ultra-dark disabled:opacity-60 disabled:cursor-wait",
+  signupContainer: "mt-6 text-center text-ink-soft",
+  signupLink: "font-bold text-ultra hover:underline",
 };
 
-// src/assets/dummyStyles.js (add these to the existing export)
 export const footerStyles = {
-  // Footer Container
-  footer: "mt-24 border-t border-gray-100 bg-white",
-
-  // Outer container: mobile = stacked/centered, md+ = row with spaced items; responsive paddings
-  container:
-    "max-w-7xl mx-auto px-4 sm:px-6 md:px-8 lg:px-10 xl:px-12 py-6 sm:py-8 flex flex-col md:flex-row justify-center md:justify-between items-center gap-4 md:gap-0",
-
-  // Copyright Text: smaller on very small screens, larger on lg/xl; centered on mobile, left on md+
-  copyright:
-    "text-xs sm:text-sm md:text-sm lg:text-base text-gray-600 text-center md:text-left",
-
-  // Links Container: stack on mobile, inline on md+; spacing increases with breakpoints
-  links:
-    "flex flex-col md:flex-row items-center gap-2 md:gap-4 lg:gap-6 mt-2 md:mt-0",
-
-  // Individual link: responsive text sizing and smooth color transition
-  link:
-    "text-sm md:text-sm lg:text-base text-gray-600 hover:text-indigo-600 transition-colors duration-200"
+  footer: "border-t border-line bg-desk",
+  container: "max-w-[1200px] mx-auto px-4 sm:px-6 py-8 flex flex-col sm:flex-row items-center justify-between gap-3",
+  link: "px-3 py-2 rounded-lg text-sm font-bold text-ink-soft hover:text-ink hover:bg-paper",
 };

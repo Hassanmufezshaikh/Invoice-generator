@@ -9,9 +9,7 @@ import {
   useState,
 } from "react";
 
-import { apiFetch } from "@/lib/apiFetch";
-
-const API_BASE = "http://localhost:4000";
+import { API_BASE, apiFetch } from "@/lib/api";
 
 // Old builds kept the JWT here; it is removed on load so it can't be stolen.
 const LEGACY_TOKEN_KEY = "token";

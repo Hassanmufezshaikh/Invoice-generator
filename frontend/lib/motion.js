@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 export function prefersReducedMotion() {
   if (typeof window === "undefined" || !window.matchMedia) return false;
@@ -8,16 +8,14 @@ export function prefersReducedMotion() {
 }
 
 // True while the person has asked their system for less motion; follows changes.
+const QUERY = "(prefers-reduced-motion: reduce)";
+function subscribeReducedMotion(onChange) {
+  const mq = window.matchMedia(QUERY);
+  mq.addEventListener("change", onChange);
+  return () => mq.removeEventListener("change", onChange);
+}
 export function useReducedMotion() {
-  const [reduced, setReduced] = useState(false);
-  useEffect(() => {
-    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const update = () => setReduced(mq.matches);
-    update();
-    mq.addEventListener("change", update);
-    return () => mq.removeEventListener("change", update);
-  }, []);
-  return reduced;
+  return useSyncExternalStore(subscribeReducedMotion, prefersReducedMotion, () => false);
 }
 
 // A number that springs toward `target` (used for totals). Time-based, so it
@@ -32,7 +30,6 @@ export function useSpringNumber(target) {
   useEffect(() => {
     if (reduced) {
       sim.current = { x: safeTarget, v: 0 };
-      setValue(safeTarget);
       return undefined;
     }
     let raf;
@@ -60,5 +57,5 @@ export function useSpringNumber(target) {
     return () => cancelAnimationFrame(raf);
   }, [safeTarget, reduced]);
 
-  return value;
+  return reduced ? safeTarget : value;
 }

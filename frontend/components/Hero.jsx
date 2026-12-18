@@ -1,257 +1,115 @@
 "use client";
 
-import React from 'react'
-import { useRouter } from 'next/navigation';
-import { heroStyles } from '@/assets/dummyStyles';
-import { SignedIn, SignedOut } from '@/context/AuthContext';
+import React, { useEffect, useState } from "react";
+import Link from "next/link";
+import { Sparkles } from "lucide-react";
+import { heroStyles as s } from "@/assets/dummyStyles";
+import Stamp from "@/components/fx/Stamp";
+import { useReducedMotion } from "@/lib/motion";
 
+const PROMPT = "Logo design for Greenleaf Studio, 2 concepts at $225 each, plus brand guide $180. Due in two weeks.";
+const LINES = [
+  { d: "Logo concept", q: 2, p: 225 },
+  { d: "Brand guide", q: 1, p: 180 },
+];
+const money = (n) => `$${n.toLocaleString("en-US", { minimumFractionDigits: 2 })}`;
+
+// The landing page's one self-playing moment: a sentence is typed, then the
+// invoice writes itself and gets stamped. Shown finished with reduced motion.
 const Hero = () => {
-  const router = useRouter();
+  const reduced = useReducedMotion();
+  const [typedRaw, setTyped] = useState(0);
+  const [stageRaw, setStage] = useState(0); // 0 typing, 1 lines, 2 stamped
+  const typed = reduced ? PROMPT.length : typedRaw;
+  const stage = reduced ? 2 : stageRaw;
 
-  const handleSignedInPrimary = () => {
-    router.push("/app/create-invoice");
-  };
+  useEffect(() => {
+    if (reduced) return undefined;
+    let i = 0;
+    const timers = [];
+    const tick = setInterval(() => {
+      i += 2;
+      setTyped(Math.min(i, PROMPT.length));
+      if (i >= PROMPT.length) {
+        clearInterval(tick);
+        timers.push(setTimeout(() => setStage(1), 350));
+        timers.push(setTimeout(() => setStage(2), 1700));
+      }
+    }, 28);
+    return () => {
+      clearInterval(tick);
+      timers.forEach(clearTimeout);
+    };
+  }, [reduced]);
 
-  const handleSignedOutPrimary = () => {
-    router.push("/signup");
-  };
+  const subtotal = LINES.reduce((a, l) => a + l.q * l.p, 0);
 
   return (
-    <section className={heroStyles.section}>
+    <section className={s.section}>
+      <div className={s.container}>
+        <div className="flex flex-col gap-6 max-w-[560px]">
+          <h1 className={s.heading}>Describe the job. Get the invoice.</h1>
+          <p className={s.lead}>
+            Type what you did in plain words. PromptToInvoice turns it into a tidy, branded invoice, marks
+            anything you should double-check, and keeps track of who has paid.
+          </p>
+          <div className="flex flex-wrap gap-3">
+            <Link href="/signup" className={s.primary}>
+              <Sparkles className="w-5 h-5" aria-hidden="true" />
+              Make your first invoice
+            </Link>
+            <a href="#how" className={s.secondary}>See how it works</a>
+          </div>
+          <p className="m-0 text-sm text-ink-soft">Free to start. No card needed.</p>
+        </div>
 
-      <div className={heroStyles.bgElement1}></div>
-      <div className={heroStyles.bgElement2}></div>
-      <div className={heroStyles.bgElement3}></div>
+        <div className="relative w-full max-w-[520px] justify-self-center lg:justify-self-end" aria-hidden="true">
+          <div className="rounded-2xl bg-paper/70 border border-line px-4 py-3 mb-4 shadow-soft">
+            <p className="m-0 text-xs font-bold text-ink-soft">You type</p>
+            <p className="m-0 mt-1 text-[15px] min-h-[3em]">
+              {PROMPT.slice(0, typed)}
+              {stage === 0 && <span className="inline-block w-[2px] h-[1em] align-[-2px] bg-ultra ml-0.5 animate-pulse" />}
+            </p>
+          </div>
 
-      <div className={heroStyles.gridPattern}></div>
-
-      <div className={heroStyles.container}>
-        <div className={heroStyles.grid}>
-
-          {/* LEFT SIDE */}
-          <div className={heroStyles.content}>
-            <div className={heroStyles.contentInner}>
-
-              <div className={heroStyles.badge}>
-                <div className={heroStyles.badgeDot}></div>
-                <span className={heroStyles.badgeText}>
-                  AI-Powerd Invoicing Platform
-                </span>
+          <div className="paper relative px-7 pt-7 pb-24 rotate-[0.8deg]">
+            <div className="absolute inset-x-0 top-0 h-1.5 rounded-t-md bg-[#2E8B57]" />
+            <div className="flex justify-between items-start gap-4">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-lg bg-[#2E8B57] text-white flex items-center justify-center font-display font-extrabold">G</div>
+                <div>
+                  <p className="m-0 font-bold text-[15px]">Greenleaf Studio</p>
+                  <p className="m-0 text-xs text-ink-soft">Bill to: Acme Corp</p>
+                </div>
               </div>
-
-              <h1 className={heroStyles.heading}>
-                <span className={heroStyles.headingLine1}>Professional</span>
-                <br />
-                <span className={heroStyles.headingLine2}>Invoices</span>
-                <br />
-                <span className={heroStyles.headingLine3}>in Seconds</span>
-              </h1>
-
-              <p className={heroStyles.description}>
-                Transform conversations into professional invoices with AI{" "}
-                <span className={heroStyles.descriptionHighlight}>
-                  Paste any text
-                </span>{" "}
-                and watch AI extract items, calculate totals, and generate
-                ready-to-send invoices instantly.
-              </p>
-
-              {/* CTA */}
-              <div className={heroStyles.ctaContainer}>
-
-                <SignedIn>
-                  <button
-                    type='button'
-                    onClick={handleSignedInPrimary}
-                    className={heroStyles.primaryButton}
-                  >
-                    <div className={heroStyles.primaryButtonOverlay}></div>
-                    <span className={heroStyles.previewButtonText}>
-                      Start Creating Free
-                    </span>
-                    <svg
-                      className={heroStyles.primaryButtonIcon}
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                    >
-                      <path d="M5 12h14m-7-7l7 7-7 7" />
-                    </svg>
-                  </button>
-                </SignedIn>
-
-                <SignedOut>
-                  <button
-                    type='button'
-                    onClick={handleSignedOutPrimary}
-                    className={heroStyles.primaryButton}
-                  >
-                    <div className={heroStyles.primaryButtonOverlay}></div>
-                    <span className={heroStyles.previewButtonText}>
-                      Start Creating Free
-                    </span>
-                    <svg
-                      className={heroStyles.primaryButtonIcon}
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                    >
-                      <path d="M5 12h14m-7-7l7 7-7 7" />
-                    </svg>
-                  </button>
-                </SignedOut>
-
-                <a href='#features' className={heroStyles.secondaryButton}>
-                  <span>Explore Features</span>
-                  <svg
-                    className={heroStyles.secondaryButtonIcon}
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                  >
-                    <path d="M19 14l-7 7m0 0l-7-7m7 7V3" />
-                  </svg>
-                </a>
-              </div>
-
-              {/* Features */}
-              <div className={heroStyles.featuresGrid}>
-                {[
-                  { icon: "🤖", label: "AI-Powered", desc: "Smart text parsing" },
-                  { icon: "⚡", label: "Lightning Fast", desc: "Generate in seconds" },
-                  { icon: "🎨", label: "Professional", desc: "Branded templates" },
-                ].map((feature, index) => (
-                  <div key={index} className={heroStyles.featureItem}>
-                    <div className={heroStyles.featureIcon}>{feature.icon}</div>
-                    <div className={heroStyles.featureText}>
-                      <div className={heroStyles.featureLabel}>
-                        {feature.label}
-                      </div>
-                      <div className={heroStyles.featureDesc}>
-                        {feature.desc}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-
+              <p className="m-0 font-display font-extrabold text-2xl">Invoice</p>
             </div>
-          </div>
-
-          {/* RIGHT SIDE */}
-          <div className={heroStyles.demoColumn}>
-            <div className={heroStyles.demoFloating1}></div>
-            <div className={heroStyles.demoFloating2}></div>
-
-            <div className={heroStyles.demoContainer}>
-              <div className={heroStyles.demoCard}>
-                <div className={heroStyles.cardHeader}>
-                  <div className='space-y-1'>
-                    <div className={heroStyles.cardLogoContainer}>
-                      <div className={heroStyles.cardLogo}>AI</div>
-                      <div>
-                        <div className={heroStyles.cardClientName}>
-                          Acme Corporation LLC
-                        </div>
-                        <div className={heroStyles.cardClientGst}>
-                          EIN: 12-3456789
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className={heroStyles.cardInvoiceInfo}>
-                    <div className={heroStyles.cardInvoiceLabel}>Invoice</div>
-                    <div className={heroStyles.cardInvoiceNumber}>
-                      #INV-1024
-                    </div>
-                     <div className={heroStyles.cardStatus}>Paid</div>
-                  </div>
+            <div className="mt-6 border-t-2 border-ink">
+              {LINES.map((l, i) => (
+                <div
+                  key={l.d}
+                  className={`grid grid-cols-[1fr_auto] gap-3 py-2.5 border-b border-line text-[15px] tabular ${stage >= 1 ? "write-in" : "opacity-0"}`}
+                  style={{ "--i": i }}
+                >
+                  <span>
+                    <span className={stage >= 1 ? "ai-mark" : ""}>{l.d}</span>
+                    <span className="text-ink-soft"> × {l.q}</span>
+                  </span>
+                  <span>{money(l.q * l.p)}</span>
                 </div>
-                <div className={heroStyles.itemsContainer}>
-                        {[
-                    {
-                      description: "Website Design & Development",
-                      amount: "$2,500",
-                    },
-                    { description: "Consultation (2 hours)", amount: "$300" },
-                    { description: "Premium Hosting Setup", amount: "$200" },
-                  ].map((item, index) => (
-                       <div key={index} className={heroStyles.itemRow}>
-                        <div className='flex items-center gap-3'>
-                           <div className={heroStyles.itemDot}></div>
-
-                           <span className={heroStyles.itemDescription}>
-                               {item.description}
-                           </span>
-                           <span className={heroStyles.itemAmount}>
-                            {item.amount}
-                           </span>
-                        </div>
-                     </div>
-                  ))}
-                </div>
-
-                    <div className={heroStyles.calculationContainer}>
-                  <div className={heroStyles.calculationRow}>
-                    <span className={heroStyles.calculationLabel}>
-                      Subtotal
-                    </span>
-                    <span className={heroStyles.calculationValue}>$3,000</span>
-                  </div>
-                  <div className={heroStyles.calculationRow}>
-                    <span className={heroStyles.calculationLabel}>
-                      Tax (0%)
-                    </span>
-                    <span className={heroStyles.calculationValue}>$0.00</span>
-                  </div>
-                  <div className={heroStyles.totalRow}>
-                    <span className={heroStyles.totalLabel}>Total Amount</span>
-                    <span className={heroStyles.totalValue}>$3,000</span>
-                  </div>
-                </div>
-
-                <div className={heroStyles.actionButtons}>
-                  <button className={heroStyles.previewButton}>
-                     <span className={heroStyles.previewButtonText}>
-                         Preview
-                     </span>
-                  </button>
-                  <button className={heroStyles.sendButton}>
-                    <span className={heroStyles.sendButtonText}>
-                       Send Invoice
-                    </span>
-                  </button>
-                </div>
-              </div>
-
-              <div className={heroStyles.aiIndicator}>
-                <div className={heroStyles.aiIndicatorContent}>
-                    <div className={heroStyles.aiIndicatorDot}></div>
-                    <span>AI parsed from:</span>
-                    <span className={heroStyles.aiIndicatorText}>
-                      "Invoice for web design - $2,500"
-                    </span>
-                </div>
-              </div>
-              <div className={heroStyles.cornerAccent1}></div>
-              <div className={heroStyles.cornerAccent2}></div>
+              ))}
             </div>
-            <div className={heroStyles.cardBackground}></div>
-          </div>
-          </div>
-
-          <div className={heroStyles.scrollIndicator}>
-           <div className={heroStyles.scrollContainer}>
-            <span className={heroStyles.scrollText}>Scroll to explore</span>
-            <div className={heroStyles.scrollBar}>
-              <div className={heroStyles.scrollDot}></div>
+            <div className={`mt-4 flex justify-between items-baseline ${stage >= 1 ? "write-in" : "opacity-0"}`} style={{ "--i": 2 }}>
+              <span className="text-sm text-ink-soft">Due in 14 days</span>
+              <span className="font-display font-extrabold text-2xl tabular">{money(subtotal)}</span>
             </div>
-           </div>
+            <p className={`m-0 mt-5 text-sm text-ink-soft ${stage >= 1 ? "write-in" : "opacity-0"}`} style={{ "--i": 3 }}>
+              Thank you for your business.
+            </p>
+            {/* The stamp lands in the blank space at the foot of the page, never over figures. */}
+            {stage >= 2 && <Stamp status="paid" animate className="absolute right-8 bottom-6" />}
           </div>
+        </div>
       </div>
     </section>
   );
