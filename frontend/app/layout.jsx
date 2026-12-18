@@ -58,7 +58,13 @@ export const viewport = {
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="en" className={`${body.variable} ${display.variable}`}>
+    <html
+      lang="en"
+      className={`${body.variable} ${display.variable}`}
+      // Browser extensions (e.g. QuillBot: data-qb-installed) add attributes to
+      // <html> before React hydrates. Only silences this element's own attributes.
+      suppressHydrationWarning
+    >
       <body>
         <AuthProvider>
           <ToastProvider>{children}</ToastProvider>
