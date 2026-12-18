@@ -51,7 +51,7 @@ export default function UpgradeCard({ status = "locked", onUnlock, feature = "re
           <Sparkles className="w-4 h-4 text-ultra" aria-hidden="true" /> Your free recovery pack
         </p>
         <p className="m-0 mt-1 text-ink-soft">
-          Interest under the MSMED Act, the final notice, a printable demand notice and the MSME Samadhaan pack. Free for one invoice.
+          Interest under the MSMED Act, the final notice, a printable demand notice and the filing pack for the MSME ODR portal. Free for one invoice.
         </p>
         <button type="button" onClick={unlock} disabled={unlocking} className={`${s.primaryButton} mt-3`}>
           {unlocking ? "Unlocking…" : "Use it on this invoice"}

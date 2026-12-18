@@ -14,8 +14,12 @@ Route files under `app/` are thin wrappers. Logic and markup live in `components
 | `/app`, `/app/dashboard` | `Dashboard` | "You're owed" sentence, welcome checklist, 30-day timeline, recent invoices |
 | `/app/invoices` | `Invoices` | list, filter chips, search, sort, Mark paid, Bill again, undoable delete, **AI generate modal** (`AiInvoiceModal`, also opened by `?ai=1`) |
 | `/app/invoices/new`, `/app/create-invoice`, `/app/invoices/[id]/edit` | `CreateInvoice` | form plus live `InvoicePaper`; create vs. edit chosen by `useParams().id`; Ctrl+S saves |
-| `/app/invoices/[id]`, `/app/invoices/[id]/preview` | `InvoicePreview` | printable view, status history, email drafts, A4/Letter |
-| `/app/business` | `BusinessProfile` | multipart upload of logo/stamp/signature, accent colour, live sample |
+| `/app/invoices/[id]`, `/app/invoices/[id]/preview` | `InvoicePreview` | printable view, status history, "Email the invoice", A4/Letter, and the `GetPaidPanel` (reminder timeline, English/Hindi message, WhatsApp/email/copy, Mark as sent) for saved unpaid invoices |
+| `/app/business` | `BusinessProfile` | multipart upload of logo/stamp/signature, accent colour, live sample, Udyam number and enterprise type |
+| `/app/get-paid` | `GetPaid` | every unpaid invoice, most late first, with the next reminder and MSMED interest; "Chase today" filter |
+| `/app/invoices/[id]/notice` | `DemandNotice` | printable demand notice for one client's unpaid ₹ invoices. Behind the recovery pack (`RecoveryGate`) |
+| `/app/invoices/[id]/samadhaan` | `SamadhaanPack` | copy-ready details and reminder log for a delayed-payment application on the MSME ODR portal (micro/small only). Behind the recovery pack |
+| `/client-not-paying` | `LatePaymentCalculator` | public MSMED interest calculator, no API calls except the optional waitlist |
 
 `app/app/layout.jsx` is the auth gate and wraps every `/app/*` page in `AppShell` (sidebar, header, sound toggle and the Ctrl/⌘+K `CommandPalette`). Add a new app page under `app/app/<name>/page.jsx` and a nav link in `components/AppShell.jsx`.
 
@@ -50,10 +54,15 @@ Use these instead of writing a local copy.
 | `lib/motion.js` | `useReducedMotion`, `prefersReducedMotion`, `useSpringNumber` |
 | `lib/sound.js` | Web Audio sounds, off by default (`localStorage` key `pti_sound`) |
 | `lib/storedFlag.js` | `useStoredFlag(key)`: a boolean kept in `localStorage` |
+| `lib/reminders.js` | reminder `STAGES` (−3 … +45 days from due), `reminderPlan(inv)`, `reminderText(stage, "en"\|"hi", data, {interest})`, `whatsappLink`, `mailtoLink`, `newInvoiceMail`. The Hindi templates need a native speaker's review before launch |
+| `lib/msmeInterest.js` | `BANK_RATE` (RBI Bank Rate with the date it was checked: update it when the RBI changes it), `appointedDay`, `msmeInterest` (s.16: 3× Bank Rate, monthly rests), `msmeEligibility` |
+| `lib/recovery.js` | `useRecoveryAccess(invoiceId)`, `startRecovery`, `recoveryStatus`, `joinWaitlist` |
 | `lib/brandColor.js` | `sampleBrandColor(src)`: the main colour of a logo, as `#RRGGBB` |
 | `components/paper/InvoicePaper.jsx` | the invoice sheet used by the editor, the preview, the profile sample and the landing hero |
 | `components/fx/` | `Toaster` (`useToast()`), `Stamp`, `confetti`, `Boop`, `SoundToggle` |
 | `components/DueChip.jsx` | coloured "Due in 3 days" / "5 days late" chip |
+| `components/UpgradeCard.jsx` | free-pack / locked / waitlist card for the paid recovery features |
+| `components/DemandNotice.jsx` (named exports) | `useRecoveryCase(id)`, `claimRows`, `RecoveryGate`, `CaseMissing`, shared with the filing pack |
 
 Invoices changed elsewhere (palette, row buttons) announce it with `window.dispatchEvent(new CustomEvent("invoices:changed"))`; lists listen for it and refetch.
 

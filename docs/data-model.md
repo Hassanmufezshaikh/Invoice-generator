@@ -4,7 +4,11 @@ Three Mongoose models in `backend/models/`. Every user-owned document has `owner
 
 ## User
 
-`name`, `email` (unique, lowercased), `passwordHash` (bcrypt, 10 rounds). Only `{id, name, email, createdAt}` is sent to the client (`publicUser`).
+`name`, `email` (unique, lowercased), `passwordHash` (bcrypt, 10 rounds), `plan` (`free \| pro`, default `free`), `recoveryInvoices` (invoice `_id` strings whose recovery pack is unlocked). Only `{id, name, email, createdAt, plan, recoveryUsed}` is sent to the client (`publicUser`); `plan` there is the effective plan (`PRO_EMAILS` counts).
+
+## Waitlist
+
+`email` (lowercased), `feature` (`recovery_pack \| pro`), `source` (where they signed up: `panel`, `document`, `calculator`, `pricing_…`), timestamps. Unique on `{email, feature}`.
 
 ## Invoice
 
@@ -13,9 +17,9 @@ Three Mongoose models in `backend/models/`. Every user-owned document has `owner
 | `invoiceNumber` | String, required | used as the URL id by the frontend. Uniqueness is enforced in code, not by an index |
 | `issueDate`, `dueDate` | String `YYYY-MM-DD` | not Date |
 | `fromBusinessName`, `fromEmail`, `fromAddress`, `fromPhone`, `fromTaxId` | String | copied from the business profile when the invoice is created |
-| `client` | `{name, email, address, phone}` | a plain string is accepted and becomes `{name}` |
+| `client` | `{name, email, address, phone, taxId}` | a plain string is accepted and becomes `{name}`. `taxId` is the buyer's GSTIN or PAN, upper-cased |
 | `items[]` | `{id, description, qty, unitPrice}`, `_id: false` | |
-| `currency` | `"USD"` | USD / EUR in the UI |
+| `currency` | `"USD"` | `USD`, `EUR` or `INR`, enforced by the controller (no schema enum, so old records still save). New invoices default to INR when the profile has a GSTIN or Udyam number |
 | `status` | `draft \| unpaid \| paid \| overdue` | lowercased by the server. The UI shows capitalised labels |
 | `taxPercent` | Number, 0 | frontend default is 18 (legacy) |
 | `subtotal`, `tax`, `total` | Number | **always computed by the server** |
@@ -23,10 +27,11 @@ Three Mongoose models in `backend/models/`. Every user-owned document has `owner
 | `signatureName`, `signatureTitle` | String | |
 | `notes` | String | shown at the foot of the paper |
 | `statusHistory[]` | `{status, at}` | written by the server only: one entry on create, one per status change. Shown as the preview's timeline |
+| `reminderLog[]` | `{stage, channel, at}`, `_id: false` | written by the server only, through `POST /:id/reminders`; create and update ignore it. Last 200 kept. Feeds the reminder timeline and the filing pack's evidence log |
 
 ## BusinessProfile (one per user)
 
-`businessName` (required), `email`, `address`, `phone`, `taxId`, `logoUrl`, `stampUrl`, `signatureUrl`, `signatureOwnerName`, `signatureOwnerTitle`, `defaultTaxPercent`, `brandColor` (`#RRGGBB` or `""`; anything else is dropped by `cleanBrandColor`). `brandColor` is not copied onto invoices: the paper reads it from the profile.
+`businessName` (required), `email`, `address`, `phone`, `taxId`, `logoUrl`, `stampUrl`, `signatureUrl`, `signatureOwnerName`, `signatureOwnerTitle`, `defaultTaxPercent`, `udyamNumber` (upper-cased, `A-Z0-9-` only), `enterpriseType` (`"" \| micro \| small \| medium`), `brandColor` (`#RRGGBB` or `""`; anything else is dropped by `cleanBrandColor`). `brandColor` is not copied onto invoices: the paper reads it from the profile.
 
 ## Profile → invoice field mapping
 

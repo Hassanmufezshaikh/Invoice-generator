@@ -42,7 +42,7 @@ export default function ClientNotPayingPage() {
               <li>Payment is due on the date you agreed, but never more than 45 days after the buyer accepted the goods or services (Section 15, MSMED Act 2006).</li>
               <li>With no agreed date, it is due 15 days after acceptance.</li>
               <li>After that, interest compounds monthly at three times the Bank Rate notified by the RBI (Section 16).</li>
-              <li>If the buyer still doesn&apos;t pay, micro and small enterprises can file on the government&apos;s MSME Samadhaan portal, which refers the case to the MSE Facilitation Council.</li>
+              <li>If the buyer still doesn&apos;t pay, micro and small enterprises can file a delayed-payment application on the government&apos;s MSME ODR portal (it replaced MSME Samadhaan for new cases), which can refer the case to the MSE Facilitation Council.</li>
             </ul>
             <p className="mt-4 text-sm text-ink-soft">
               This calculator is a guide, not legal advice. Check your numbers with a lawyer or chartered accountant before you rely on them.

@@ -276,7 +276,7 @@ const BusinessProfile = () => {
           <section className={s.card} aria-labelledby="bp-msme">
             <h2 id="bp-msme" className={s.cardTitle}>MSME registration (India)</h2>
             <p className={s.hint}>
-              With a Udyam number, late-paying clients owe you interest under the MSMED Act. We use it for interest, demand notices and the MSME Samadhaan pack.
+              With a Udyam number, late-paying clients owe you interest under the MSMED Act. We use it for interest, demand notices and the delayed-payment filing pack (MSME ODR portal).
             </p>
             <div className={s.grid2}>
               <div>
@@ -293,7 +293,7 @@ const BusinessProfile = () => {
               </div>
             </div>
             {meta.enterpriseType === "medium" && (
-              <p className={s.hint}>Medium enterprises can still claim interest, but MSME Samadhaan only accepts micro and small enterprises.</p>
+              <p className={s.hint}>Medium enterprises can still claim interest, but only micro and small enterprises can file a delayed-payment application on the MSME ODR portal.</p>
             )}
           </section>
 
