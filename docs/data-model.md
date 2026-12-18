@@ -21,11 +21,12 @@ Three Mongoose models in `backend/models/`. Every user-owned document has `owner
 | `subtotal`, `tax`, `total` | Number | **always computed by the server** |
 | `logoDataUrl`, `stampDataUrl`, `signatureDataUrl` | String URL or null | despite the name, these hold URLs, not base64 |
 | `signatureName`, `signatureTitle` | String | |
-| ~~`notes`~~ | — | sent and set by the controller but **not in the schema**, so it is dropped |
+| `notes` | String | shown at the foot of the paper |
+| `statusHistory[]` | `{status, at}` | written by the server only: one entry on create, one per status change. Shown as the preview's timeline |
 
 ## BusinessProfile (one per user)
 
-`businessName` (required), `email`, `address`, `phone`, `taxId`, `logoUrl`, `stampUrl`, `signatureUrl`, `signatureOwnerName`, `signatureOwnerTitle`, `defaultTaxPercent`.
+`businessName` (required), `email`, `address`, `phone`, `taxId`, `logoUrl`, `stampUrl`, `signatureUrl`, `signatureOwnerName`, `signatureOwnerTitle`, `defaultTaxPercent`, `brandColor` (`#RRGGBB` or `""`; anything else is dropped by `cleanBrandColor`). `brandColor` is not copied onto invoices: the paper reads it from the profile.
 
 ## Profile → invoice field mapping
 
@@ -51,6 +52,6 @@ A field on an invoice or profile appears in up to eight places. [`.claude/skills
 3. `backend/routes/aiInvoiceRouter.js` `invoiceTemplate` (if the AI should fill it)
 4. `frontend/components/CreateInvoice.jsx`: initial state, profile prefill, server load, `handleSave` `prepared` payload, form input
 5. `frontend/components/InvoicePreview.jsx`: render
-6. `frontend/components/Invoices.jsx`: `normalizeInvoiceFromServer`, list columns and filters
-7. `frontend/components/Dashboard.jsx`: if it affects KPIs
+6. `frontend/lib/invoice.js` (`normalizeProfile`, `paperData`) and `components/paper/InvoicePaper.jsx`, if the paper should show it
+7. `frontend/components/Invoices.jsx` / `Dashboard.jsx`: list rows, filters, the "You're owed" sums
 8. `frontend/components/BusinessProfile.jsx`: defaults, load, save `FormData` (profile fields only)

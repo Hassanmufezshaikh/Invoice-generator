@@ -10,31 +10,55 @@ Route files under `app/` are thin wrappers. Logic and markup live in `components
 |---|---|---|
 | `/` | `Navbar`, `Hero`, `Features`, `Pricing`, `Footer` | public landing page |
 | `/login`, `/signup` | inline in the page | `login` reads `?from=` to redirect back |
-| `/app`, `/app/dashboard` | `Dashboard` | KPIs + recent invoices |
-| `/app/invoices` | `Invoices` | list, filters, delete, **AI generate modal** (`AiInvoiceModal`) |
-| `/app/invoices/new`, `/app/create-invoice`, `/app/invoices/[id]/edit` | `CreateInvoice` | create vs. edit chosen by `useParams().id` |
-| `/app/invoices/[id]`, `/app/invoices/[id]/preview` | `InvoicePreview` | printable view (print CSS in `app/globals.css`) |
-| `/app/business` | `BusinessProfile` | multipart upload of logo/stamp/signature |
+| `/app`, `/app/dashboard` | `Dashboard` | "You're owed" sentence, welcome checklist, 30-day timeline, recent invoices |
+| `/app/invoices` | `Invoices` | list, filter chips, search, sort, Mark paid, Bill again, undoable delete, **AI generate modal** (`AiInvoiceModal`, also opened by `?ai=1`) |
+| `/app/invoices/new`, `/app/create-invoice`, `/app/invoices/[id]/edit` | `CreateInvoice` | form plus live `InvoicePaper`; create vs. edit chosen by `useParams().id`; Ctrl+S saves |
+| `/app/invoices/[id]`, `/app/invoices/[id]/preview` | `InvoicePreview` | printable view, status history, email drafts, A4/Letter |
+| `/app/business` | `BusinessProfile` | multipart upload of logo/stamp/signature, accent colour, live sample |
 
-`app/app/layout.jsx` is the auth gate and wraps every `/app/*` page in `AppShell` (sidebar and header). Add a new app page under `app/app/<name>/page.jsx` and a nav link in `components/AppShell.jsx`.
+`app/app/layout.jsx` is the auth gate and wraps every `/app/*` page in `AppShell` (sidebar, header, sound toggle and the Ctrl/⌘+K `CommandPalette`). Add a new app page under `app/app/<name>/page.jsx` and a nav link in `components/AppShell.jsx`.
+
+## Shared modules
+
+Use these instead of writing a local copy.
+
+| Module | What it gives you |
+|---|---|
+| `lib/api.js` | `API_BASE` (from `NEXT_PUBLIC_API_BASE`, default `http://localhost:4000`) and a re-export of `apiFetch` |
+| `lib/apiFetch.js` | `fetch` with the session cookie and the `X-Requested-With` CSRF header |
+| `lib/images.js` | `resolveImageUrl`: rewrites `localhost` and relative `/uploads/...` URLs onto `API_BASE` |
+| `lib/format.js` | `formatMoney`, `parseDate`, `formatDate`, `todayISO`, `addDaysISO`, `daysFromToday`, `dueInfo` (label + tone for a due date), `isOutstanding` |
+| `lib/invoice.js` | `computeTotals`, `toNumericItems`, `toNumericTax`, `normalizeClient`, `normalizeProfile`, `useBusinessProfile()`, `paperData(invoice, profile)` (input for `InvoicePaper`), `aiFieldsFrom(ai)` |
+| `lib/useInvoiceActions.js` | `invoiceKey(inv)`, and `useInvoiceActions({onChange})` → `setStatus` (optimistic, undo toast, sound, first-paid confetti) and `deleteWithUndo` (the DELETE is sent only when the toast closes without Undo) |
+| `lib/motion.js` | `useReducedMotion`, `prefersReducedMotion`, `useSpringNumber` |
+| `lib/sound.js` | Web Audio sounds, off by default (`localStorage` key `pti_sound`) |
+| `lib/storedFlag.js` | `useStoredFlag(key)`: a boolean kept in `localStorage` |
+| `lib/brandColor.js` | `sampleBrandColor(src)`: the main colour of a logo, as `#RRGGBB` |
+| `components/paper/InvoicePaper.jsx` | the invoice sheet used by the editor, the preview, the profile sample and the landing hero |
+| `components/fx/` | `Toaster` (`useToast()`), `Stamp`, `confetti`, `Boop`, `SoundToggle` |
+| `components/DueChip.jsx` | coloured "Due in 3 days" / "5 days late" chip |
+
+Invoices changed elsewhere (palette, row buttons) announce it with `window.dispatchEvent(new CustomEvent("invoices:changed"))`; lists listen for it and refetch.
 
 ## Patterns every data component repeats
 
-Copy these from a sibling component. The only shared API helper is `lib/apiFetch.js`.
+Copy these from a sibling component.
 
 - **Client component:** `"use client"` at the top. Everything that fetches runs on the client.
-- **API calls:** always `apiFetch(`${API_BASE}/api/...`, options)` from `@/lib/apiFetch`, never bare `fetch`. It sends the httpOnly session cookie (`credentials: "include"`) and the `X-Requested-With` CSRF header; without that header the API answers 403 on POST/PUT/DELETE. Don't add an `Authorization` header. A local `obtainToken` callback around `useAuth().getToken` is still used as a "signed in?" check (it returns a placeholder, not the JWT).
-- **`API_BASE`** is a local constant (`"http://localhost:4000"`; `Dashboard` calls it `API_BASE_URL`).
-- **`resolveImageUrl`** (duplicated in several components) rewrites `localhost` and relative `/uploads/...` URLs onto `API_BASE`. Pass every logo, stamp or signature URL through it before rendering.
-- **`normalizeInvoiceFromServer`** (in `Invoices.jsx`) sets `id = invoiceNumber || _id` and merges the `*DataUrl` / `*Url` / bare image aliases.
+- **API calls:** always `apiFetch(`${API_BASE}/api/...`, options)` from `@/lib/api`, never bare `fetch`. It sends the httpOnly session cookie (`credentials: "include"`) and the `X-Requested-With` CSRF header; without that header the API answers 403 on POST/PUT/DELETE. Don't add an `Authorization` header. A local `obtainToken` callback around `useAuth().getToken` is still used as a "signed in?" check (it returns a placeholder, not the JWT).
+- **Images:** pass every logo, stamp or signature URL through `resolveImageUrl` before rendering.
+- **URLs use the invoice number** (`/app/invoices/<invoiceNumber>`), and `setNavState` keys match the URL id.
 - **Passing data between pages:** `setNavState(id, obj)` before `router.push`, and `getNavState(id)` on the target page (`lib/navState.js`, sessionStorage, read once). Always fall back to a server fetch.
-- **Feedback:** `alert()` / `confirm()` and inline error state. There is no toast library.
+- **Feedback:** `useToast()` from `components/fx/Toaster`, never `alert()` / `confirm()`. Destructive actions are undoable: do the change on screen at once, offer Undo in the toast, and send the request when the toast closes (see `deleteWithUndo`).
 
 ## Styling
 
-- Class strings live in `assets/dummyStyles.js`, one exported object per component (`dashboardStyles`, `invoicePreviewStyles`, …), and are used as `className={dashboardStyles.card}`. Add new styles there, under the matching object.
-- Custom tokens in `tailwind.config.js`: `xs` breakpoint (480px), `shadow-3xl`, `brand` / `brand-dark` colours, `rounded-4xl`, `z-60` / `z-70`, `animate-fade-in` / `animate-slide-up`.
-- `app/globals.css` holds hand-written keyframes (`animate-blob`, `animate-float-*`, `animate-pulse-slow`) and the print/preview layout.
+Light theme only ("paper on the desk"): the invoice is a sheet of paper on a cool blue-grey desk.
+
+- Class strings live in `assets/dummyStyles.js`, one exported object per component (`dashboardStyles`, `invoicePreviewStyles`, …), used as `className={s.card}`. Add new styles there, under the matching object.
+- Tokens in `tailwind.config.js`: colours `desk` `#EEF2F8`, `paper`, `ink` `#1C2442` (+ `ink-soft`, `ink-faint`), `line`, `ultra` `#3346F0` (primary), `highlighter` `#FFE45C` (AI-filled fields only), `stamp-paid` / `stamp-late` / `stamp-soon` (+ `-bg`, `-ink`); ink-tinted `shadow-soft` / `shadow-lift`; fonts `font-display` (Bricolage Grotesque) and the body font Atkinson Hyperlegible, loaded with `next/font` in `app/layout.jsx`.
+- `app/globals.css` holds the `.paper` surface, the highlighter and stamp keyframes, the reduced-motion rule (all animation off), and the `@media print` rules for `#print-area`. The preview sets `@page` size (A4 / Letter) with an inline style.
+- Write copy in sentence case, from the user's side ("Mark paid", "Bill again"). Motion answers a user action; anything animated must still work with `prefers-reduced-motion`.
 - Icons come from `lucide-react`.
 
 ## Lint
