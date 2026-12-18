@@ -7,6 +7,7 @@ import AiInvoiceModal from "@/components/AiInvoiceModal";
 import GeminiIcon from "@/components/GeminiIcon";
 import { invoicesStyles } from "@/assets/dummyStyles";
 import { useAuth } from "@/context/AuthContext";
+import { apiFetch } from "@/lib/apiFetch";
 import { setNavState } from "@/lib/navState";
 
 const API_BASE = "http://localhost:4000";
@@ -282,11 +283,9 @@ export default function InvoicesPage() {
         setLoading(true);
         setError(null);
         try {
-            const token = await obtainToken();
             const headers = { Accept: "application/json" };
-            if (token) headers["Authorization"] = `Bearer ${token}`;
 
-            const res = await fetch(`${API_BASE}/api/invoices`, {
+            const res = await apiFetch(`${API_BASE}/api/invoices`, {
                 method: "GET",
                 headers,
             });
@@ -421,11 +420,10 @@ export default function InvoicesPage() {
                 router.push("/login");
                 return;
             }
-            const res = await fetch(
+            const res = await apiFetch(
                 `${API_BASE}/api/invoices/${encodeURIComponent(inv.id)}`,
                 {
                     method: "DELETE",
-                    headers: { Authorization: `Bearer ${token}` },
                 }
             );
             if (res.status === 401) {
@@ -453,12 +451,10 @@ export default function InvoicesPage() {
         try {
             // Prefer server-side AI if available
             if (API_BASE) {
-                const token = await obtainToken();
-                const aiRes = await fetch(`${API_BASE}/api/ai/generate`, {
+                const aiRes = await apiFetch(`${API_BASE}/api/ai/generate`, {
                     method: "POST",
                     headers: {
                         "Content-Type": "application/json",
-                        ...(token ? { Authorization: `Bearer ${token}` } : {}),
                     },
                     body: JSON.stringify({ prompt: rawText }),
                 });
@@ -513,11 +509,10 @@ export default function InvoicesPage() {
                 // Now send to create invoice endpoint (backend) if we have token (requires auth)
                 const tokenForCreate = await obtainToken();
                 if (tokenForCreate) {
-                    const createRes = await fetch(`${API_BASE}/api/invoices`, {
+                    const createRes = await apiFetch(`${API_BASE}/api/invoices`, {
                         method: "POST",
                         headers: {
                             "Content-Type": "application/json",
-                            Authorization: `Bearer ${tokenForCreate}`,
                         },
                         body: JSON.stringify(invoiceToSave),
                     });

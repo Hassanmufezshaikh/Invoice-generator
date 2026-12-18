@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
+import { apiFetch } from "@/lib/apiFetch";
 import { invoicePreviewStyles } from "@/assets/dummyStyles";
 import { getNavState, setNavState } from "@/lib/navState";
 
@@ -199,11 +200,9 @@ export default function InvoicePreview() {
       setLoadingInvoice(true);
       setInvoiceError(null);
       try {
-        const token = await obtainToken();
         const headers = { Accept: "application/json" };
-        if (token) headers["Authorization"] = `Bearer ${token}`;
 
-        const res = await fetch(INVOICE_ENDPOINT(id), {
+        const res = await apiFetch(INVOICE_ENDPOINT(id), {
           method: "GET",
           headers,
         });
@@ -253,11 +252,9 @@ export default function InvoicePreview() {
     async function fetchProfile() {
       setProfileLoading(true);
       try {
-        const token = await obtainToken();
         const headers = { Accept: "application/json" };
-        if (token) headers["Authorization"] = `Bearer ${token}`;
 
-        const res = await fetch(PROFILE_ENDPOINT, { method: "GET", headers });
+        const res = await apiFetch(PROFILE_ENDPOINT, { method: "GET", headers });
         if (!res.ok) {
           console.warn("Profile fetch returned non-ok:", res.status);
           setProfileLoading(false);

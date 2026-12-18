@@ -3,6 +3,7 @@
 import React, { useEffect, useState, useCallback } from "react";
 import { businessProfileStyles, iconColors, customStyles } from "@/assets/dummyStyles";
 import { useAuth } from "@/context/AuthContext";
+import { apiFetch } from "@/lib/apiFetch";
 import {
   ImageIcon,
   SaveIcon,
@@ -104,11 +105,7 @@ const BusinessProfile = () => {
       if (!token) return;
 
       try {
-        const res = await fetch(`${API_BASE}/api/businessProfile/me`, {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        });
+        const res = await apiFetch(`${API_BASE}/api/businessProfile/me`);
 
         if (!res.ok) return;
 
@@ -211,11 +208,8 @@ const BusinessProfile = () => {
 
       const method = meta.profileId ? "PUT" : "POST";
 
-      const res = await fetch(url, {
+      const res = await apiFetch(url, {
         method,
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
         body: fd,
       });
 

@@ -15,25 +15,33 @@ Wait for both `DB CONNECTED` (backend; it exits if MongoDB is unreachable) and N
 ```bash
 API=http://localhost:4000
 EMAIL="dev$(date +%s)@example.test"
-TOKEN=$(curl -s -X POST $API/api/auth/register -H "Content-Type: application/json" \
-  -d "{\"name\":\"Dev\",\"email\":\"$EMAIL\",\"password\":\"password123\"}" \
-  | node -e "process.stdin.on('data',d=>console.log(JSON.parse(d).token))")
-AUTH="Authorization: Bearer $TOKEN"
+JAR=$(mktemp)                        # cookie jar: the session is an httpOnly cookie
+CSRF="X-Requested-With: XMLHttpRequest"   # required on every POST/PUT/PATCH/DELETE
 
-curl -s $API/api/auth/me -H "$AUTH"
-curl -s -X POST $API/api/invoices -H "$AUTH" -H "Content-Type: application/json" \
+curl -s -i -c $JAR -X POST $API/api/auth/register -H "$CSRF" -H "Content-Type: application/json" \
+  -d "{\"name\":\"Dev\",\"email\":\"$EMAIL\",\"password\":\"password123\"}" | grep -i set-cookie
+
+curl -s -b $JAR $API/api/auth/me
+curl -s -b $JAR -X POST $API/api/invoices -H "$CSRF" -H "Content-Type: application/json" \
   -d '{"client":{"name":"Acme"},"items":[{"description":"Consulting","qty":2,"unitPrice":100}],"taxPercent":10}'
-curl -s "$API/api/invoices" -H "$AUTH"
-curl -s -o /dev/null -w "%{http_code}\n" $API/api/businessProfile/me -H "$AUTH"   # 204 = no profile yet
+curl -s -b $JAR "$API/api/invoices"
+curl -s -o /dev/null -w "%{http_code}\n" -b $JAR $API/api/businessProfile/me   # 204 = no profile yet
+
+# CSRF: both must be 403
+curl -s -o /dev/null -w "%{http_code}\n" -b $JAR -X POST $API/api/invoices -H "Content-Type: application/json" -d '{}'
+curl -s -o /dev/null -w "%{http_code}\n" -b $JAR -X POST $API/api/invoices -H "$CSRF" -H "Origin: http://evil.example" -d '{}'
+
+curl -s -b $JAR -c $JAR -X POST $API/api/auth/logout -H "$CSRF"
+curl -s -b $JAR $API/api/auth/me     # 401 after logout
 ```
 
-Expected: the created invoice has `subtotal: 200, tax: 20, total: 220` and an auto-generated `invoiceNumber`.
+Expected: register sets `token=...; HttpOnly; SameSite=Strict` and returns no token in the body; the created invoice has `subtotal: 200, tax: 20, total: 220` and an auto-generated `invoiceNumber`; the two CSRF probes return 403; `/me` is 401 after logout.
 
 ## 3. Frontend
 
 - `cd frontend && npm run lint` passes with no errors.
 - `cd frontend && npm run build` succeeds when you changed routing, layouts or `next.config.js`.
-- In the browser at http://localhost:5173, sign up, then use the page you changed. If Claude in Chrome is available, drive it there and check the console for errors.
+- In the browser at http://localhost:5173, sign up, then use the page you changed. For auth changes also check: reload keeps you signed in, `localStorage` has no `token`, `document.cookie` is empty (the cookie is httpOnly), and Logout followed by a reload sends you to `/login`. If Claude in Chrome is available, drive it there and check the console for errors.
 
 ## 4. Report
 

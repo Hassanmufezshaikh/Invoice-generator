@@ -8,7 +8,7 @@ Express 5, ESM (`"type": "module"`, so imports need the `.js` extension), Mongoo
 |---|---|
 | `server.js` | middleware (CORS, JSON 20 MB limit), route mounting, `/uploads` static, `connectDB()` |
 | `config/db.js` | Mongoose connect. **Calls `process.exit(1)` on failure** |
-| `middleware/requireAuth.js` | JWT check (HS256 only) → `req.userId`, `req.userEmail`. Exits at startup if `JWT_SECRET` is unset |
+| `middleware/requireAuth.js` | JWT check (HS256 only) from the `token` cookie, or an `Authorization: Bearer` header → `req.userId`, `req.userEmail`. Exits at startup if `JWT_SECRET` is unset |
 | `middleware/security.js` | rate limiters and input helpers: `cleanString`, `queryString`, `escapeRegex`, `safeImageUrl`. See [security.md](security.md) |
 | `routes/` | one router per resource. Auth is applied with `router.use(requireAuth)` |
 | `controllers/` | handlers. Each one checks `req.userId` again and wraps everything in try/catch |
@@ -21,8 +21,9 @@ The AI route keeps its logic inside `routes/aiInvoiceRouter.js` instead of a con
 
 | Method & path | Auth | Notes |
 |---|---|---|
-| `POST /api/auth/register` | – | `{name, email, password≥8}` → 201 `{token, user}`. 409 if the email exists |
-| `POST /api/auth/login` | – | `{email, password}` → `{token, user}` |
+| `POST /api/auth/register` | – | `{name, email, password≥8}` → 201 `{user}` + httpOnly `token` cookie. 409 if the email exists |
+| `POST /api/auth/login` | – | `{email, password}` → `{user}` + httpOnly `token` cookie |
+| `POST /api/auth/logout` | – | clears the `token` cookie → `{success}` |
 | `GET /api/auth/me` | ✔ | `{user}` |
 | `GET /api/invoices` | ✔ | query `status`, `invoiceNumber`, `search` (regex over client name/email, fromEmail, invoiceNumber). Newest first |
 | `GET /api/invoices/:id` | ✔ | `:id` = ObjectId **or** invoiceNumber. 404 if missing **or** not the owner |

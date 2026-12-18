@@ -13,9 +13,11 @@ The root `package.json` only orchestrates them (`npm run dev` uses `concurrently
 
 ```
 Browser (Next.js client components)
-  │  fetch(`${API_BASE}/api/...`, { Authorization: Bearer <token> })
+  │  apiFetch(`${API_BASE}/api/...`)  → credentials: "include" (httpOnly "token" cookie)
+  │                                     + X-Requested-With: XMLHttpRequest (CSRF check)
   ▼
-Express  server.js ── /api/auth             → authRouter → authController
+Express  server.js ── csrfProtection on every POST/PUT/PATCH/DELETE under /api
+                   ── /api/auth             → authRouter → authController
                    ── /api/invoices         → requireAuth → invoiceController
                    ── /api/businessProfile  → requireAuth → multer → businessProfileController
                    ── /api/ai               → aiInvoiceRouter (Gemini, no auth)
@@ -27,17 +29,19 @@ MongoDB (users, invoices, businessprofiles)
 ## Auth, end to end
 
 1. `/signup` or `/login` calls `register` / `login` in `frontend/context/AuthContext.jsx`.
-2. The backend returns `{ token, user }`. The token is a JWT `{ sub: userId, email }` that lasts 7 days, signed with `JWT_SECRET`.
-3. The token is stored in `localStorage["token"]` and checked on load via `GET /api/auth/me`.
-4. Components get it with `const { getToken } = useAuth()` and send `Authorization: Bearer`.
-5. `backend/middleware/requireAuth.js` verifies it and sets `req.userId`. Each document's `owner` field holds that user id as a string.
-6. `frontend/app/app/layout.jsx` guards every `/app/*` route on the client.
+2. The backend signs a JWT `{ sub: userId, email }` (HS256, 7 days, `JWT_SECRET`) and sets it as the **`token` cookie**: `HttpOnly`, `SameSite=Strict`, `Path=/`, `Max-Age` 7 days, and `Secure` unless the API is reached on `localhost`/`127.0.0.1`. The JSON body is only `{ success, user }`; the JWT never reaches page JavaScript, so an XSS can't steal it.
+3. On load, `AuthContext` calls `GET /api/auth/me`; the browser sends the cookie, and a 200 means signed in. Nothing is kept in `localStorage` (an old `localStorage["token"]` is deleted on load).
+4. Every API call goes through `frontend/lib/apiFetch.js`, which adds `credentials: "include"` and `X-Requested-With: XMLHttpRequest`.
+5. `backend/middleware/requireAuth.js` reads the `token` cookie (falling back to an `Authorization: Bearer` header, still accepted for scripts) and sets `req.userId`. Each document's `owner` field holds that user id as a string.
+6. **CSRF:** `csrfProtection` (`middleware/security.js`) rejects any POST/PUT/PATCH/DELETE under `/api` with 403 unless it carries `X-Requested-With: XMLHttpRequest`, and rejects any request whose `Origin` header isn't `CORS_ORIGIN`. A form or "simple" cross-origin request can't add that header, and a fetch that tries to fails the CORS preflight. CORS uses the exact origin `CORS_ORIGIN` (default `http://localhost:5173`) with `credentials: true`.
+7. Logout calls `POST /api/auth/logout`, which clears the cookie. JWTs are stateless, so a copied token stays valid until it expires.
+8. `frontend/app/app/layout.jsx` guards every `/app/*` route on the client.
 
-The app was migrated off Clerk. `AuthContext` keeps a Clerk-shaped API (`getToken(opts)`, `SignedIn`, `SignedOut`, `signOut`), and `getToken` ignores its arguments. Keep that shape, because every component calls `getToken({ template: "default" })` and `getToken({ forceRefresh: true })`.
+The app was migrated off Clerk. `AuthContext` keeps a Clerk-shaped API (`getToken(opts)`, `SignedIn`, `SignedOut`, `signOut`), and `getToken` ignores its arguments. Since the JWT now lives in an httpOnly cookie, `getToken` returns the placeholder `"cookie-session"` when signed in and `null` otherwise; components only use it as a "signed in?" check. Keep that shape, because every component calls `getToken({ template: "default" })` and `getToken({ forceRefresh: true })`.
 
 ## Cross-cutting conventions
 
-- **The API address is hard-coded in many places.** `http://localhost:4000` appears in `AuthContext.jsx`, each data component (`Dashboard`, `Invoices`, `CreateInvoice`, `InvoicePreview`, `BusinessProfile`) and the backend controllers, which build absolute upload URLs. `http://localhost:5173` is hard-coded as the CORS origin in `server.js`. Changing a host or port means editing all of them: `grep -rn "localhost:4000\|localhost:5173" backend frontend --include=*.js --include=*.jsx`.
+- **The API address is hard-coded in many places.** `http://localhost:4000` appears in `AuthContext.jsx`, each data component (`Dashboard`, `Invoices`, `CreateInvoice`, `InvoicePreview`, `BusinessProfile`) and the backend controllers, which build absolute upload URLs. `http://localhost:5173` is the default CORS / CSRF origin (`ALLOWED_ORIGIN` in `middleware/security.js`, overridable with `CORS_ORIGIN`). Changing a host or port means editing all of them: `grep -rn "localhost:4000\|localhost:5173" backend frontend --include=*.js --include=*.jsx`.
 - **Invoice ids in URLs are invoice numbers.** The frontend's `normalizeInvoiceFromServer` sets `id = invoiceNumber || _id`, so routes look like `/app/invoices/INV-123456-000123/edit`. The backend accepts either a 24-hex ObjectId or an invoice number for `:id`.
 - **Totals belong to the server.** The client sends `subtotal` / `tax` / `total`, but the backend ignores them and recomputes from `items` and `taxPercent`.
 - **Legacy field aliases** are accepted on both sides (`fromGst`→`fromTaxId`, `gst`→`taxId`, `logo`→`logoDataUrl`, `aiSource`→`notes`, `client` as a string). They are left over from an earlier India-GST version. Keep them when changing payloads.

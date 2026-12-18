@@ -9,7 +9,7 @@ import authRouter from "./routes/authRouter.js";
 import invoiceRouter from "./routes/invoiceRouter.js";
 import businessProfileRouter from "./routes/businessProfileRouter.js";
 import aiInvoiceRouter from "./routes/aiInvoiceRouter.js";
-import { apiLimiter } from "./middleware/security.js";
+import { apiLimiter, csrfProtection, ALLOWED_ORIGIN } from "./middleware/security.js";
 
 const app = express();
 const port = 4000;
@@ -30,8 +30,11 @@ app.use(
 );
 app.use(
   cors({
-    origin: process.env.CORS_ORIGIN || "http://localhost:5173",
+    // Exact origin (never "*" or reflected): the session cookie is sent with
+    // credentialed requests, so only the frontend may read the responses.
+    origin: ALLOWED_ORIGIN,
     credentials: true,
+    allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With"],
   }),
 );
 
@@ -58,6 +61,7 @@ app.use(
 );
 
 app.use("/api", apiLimiter);
+app.use("/api", csrfProtection);
 app.use("/api/auth", authRouter);
 app.use("/api/invoices", invoiceRouter); // plural
 app.use("/api/businessProfile", businessProfileRouter);

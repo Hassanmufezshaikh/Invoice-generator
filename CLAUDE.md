@@ -21,7 +21,7 @@ The frontend's Next.js version postdates your training data (`frontend/AGENTS.md
 
 ## Shape of the system
 
-Express 5 + Mongoose (ESM) API in `backend/`. Next.js App Router client app (plain JS, Tailwind 3) in `frontend/`. They talk over HTTP only, with a custom JWT sent as `Authorization: Bearer`. Gemini generates invoice JSON from free text.
+Express 5 + Mongoose (ESM) API in `backend/`. Next.js App Router client app (plain JS, Tailwind 3) in `frontend/`. They talk over HTTP only, with a custom JWT in an httpOnly `token` cookie; every call goes through `frontend/lib/apiFetch.js` (`credentials: "include"` + the `X-Requested-With` CSRF header). Gemini generates invoice JSON from free text.
 
 Things that span files and bite:
 
