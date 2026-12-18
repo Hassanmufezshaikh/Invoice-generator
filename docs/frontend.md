@@ -9,7 +9,8 @@ Route files under `app/` are thin wrappers. Logic and markup live in `components
 | Route | Component | Notes |
 |---|---|---|
 | `/` | `Navbar`, `Hero`, `Features`, `Pricing`, `Footer` | public landing page |
-| `/login`, `/signup` | inline in the page | `login` reads `?from=` to redirect back |
+| `/login`, `/signup` | inline in the page | `login` reads `?from=` to redirect back. Metadata lives in each folder's `layout.jsx` because the pages are client components |
+| `/blog`, `/blog/[slug]` | inline in the page | static articles from `lib/blog.js`, built ahead of time (`generateStaticParams`, `dynamicParams = false`) |
 | `/app`, `/app/dashboard` | `Dashboard` | "You're owed" sentence, welcome checklist, 30-day timeline, recent invoices |
 | `/app/invoices` | `Invoices` | list, filter chips, search, sort, Mark paid, Bill again, undoable delete, **AI generate modal** (`AiInvoiceModal`, also opened by `?ai=1`) |
 | `/app/invoices/new`, `/app/create-invoice`, `/app/invoices/[id]/edit` | `CreateInvoice` | form plus live `InvoicePaper`; create vs. edit chosen by `useParams().id`; Ctrl+S saves |
@@ -17,6 +18,22 @@ Route files under `app/` are thin wrappers. Logic and markup live in `components
 | `/app/business` | `BusinessProfile` | multipart upload of logo/stamp/signature, accent colour, live sample |
 
 `app/app/layout.jsx` is the auth gate and wraps every `/app/*` page in `AppShell` (sidebar, header, sound toggle and the Ctrl/⌘+K `CommandPalette`). Add a new app page under `app/app/<name>/page.jsx` and a nav link in `components/AppShell.jsx`.
+
+## SEO
+
+Everything public is rendered on the server so crawlers get full HTML.
+
+| What | Where |
+|---|---|
+| Site URL, name, description, keywords; `absoluteUrl`, `pageOpenGraph`, `jsonLdString` | `lib/site.js`. Set `NEXT_PUBLIC_SITE_URL` to the public address at build time |
+| Default title template, description, canonical, Open Graph, Twitter, robots | `metadata` in `app/layout.jsx`; each public page overrides `title`, `description`, `alternates.canonical` and `openGraph` (always via `pageOpenGraph`, because a page's `openGraph` replaces the layout's instead of merging) |
+| `/sitemap.xml`, `/robots.txt` | `app/sitemap.js`, `app/robots.js`. `/app/` and `/login` are disallowed; `/app/*` also sends `X-Robots-Tag: noindex` (`next.config.js`) |
+| `/llms.txt`, `/llms-full.txt` | `app/llms.txt/route.js`, `app/llms-full.txt/route.js` ([llmstxt.org](https://llmstxt.org) format, built statically) |
+| JSON-LD (Organization, WebSite, SoftwareApplication, FAQPage, Blog, BlogPosting, BreadcrumbList) | `lib/structuredData.js`, rendered with `components/seo/JsonLd.jsx` |
+| Share images | `app/opengraph-image.jsx` and `app/blog/[slug]/opengraph-image.jsx`, drawn by `lib/ogImage.jsx` with the built-in `next/og` |
+| Blog posts, FAQ | `lib/blog.js` (`POSTS`), `lib/faq.js` (`FAQ`). Adding a post there updates the blog, sitemap, llms files and JSON-LD |
+
+Keep FAQ answers and `llms.txt` facts true to what the app does; pricing in them mirrors `components/Pricing.jsx`.
 
 ## Shared modules
 

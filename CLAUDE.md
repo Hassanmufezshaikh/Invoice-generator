@@ -13,7 +13,7 @@ Run from the repo root unless noted.
 
 There are no tests. To check a change, follow [docs/verification.md](docs/verification.md), which has curl smoke tests and the frontend checks.
 
-Backend env (`backend/.env`, see `.env.example`): `JWT_SECRET`, `MONGODB_URI` (defaults to local Mongo), `GEMINI_API_KEY`, optional `PORT` (default 4000). Frontend env is optional: `NEXT_PUBLIC_API_BASE` (default `http://localhost:4000`), read at build time by `lib/api.js` and the CSP in `next.config.js`.
+Backend env (`backend/.env`, see `.env.example`): `JWT_SECRET`, `MONGODB_URI` (defaults to local Mongo), `GEMINI_API_KEY`, optional `PORT` (default 4000). Frontend env is optional: `NEXT_PUBLIC_API_BASE` (default `http://localhost:4000`), read at build time by `lib/api.js` and the CSP in `next.config.js`; `NEXT_PUBLIC_SITE_URL` (default `http://localhost:5173`), the public address used for canonical URLs, the sitemap and `llms.txt` (see the SEO section of docs/frontend.md).
 
 ## Next.js 16
 

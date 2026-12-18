@@ -31,9 +31,10 @@ const Navbar = () => {
         </Link>
 
         <nav className="hidden md:flex items-center gap-1" aria-label="Main">
-          <a href="#how" className={s.navLink}>How it works</a>
-          <a href="#features" className={s.navLink}>Features</a>
-          <a href="#pricing" className={s.navLink}>Pricing</a>
+          <Link href="/#how" className={s.navLink}>How it works</Link>
+          <Link href="/#features" className={s.navLink}>Features</Link>
+          <Link href="/#pricing" className={s.navLink}>Pricing</Link>
+          <Link href="/blog" className={s.navLink}>Blog</Link>
         </nav>
 
         <div className="hidden md:flex items-center gap-2">
@@ -60,9 +61,10 @@ const Navbar = () => {
 
       {open && (
         <div id="mobile-nav" className="md:hidden pop-in border-t border-line bg-desk px-4 py-4 flex flex-col gap-1">
-          <a href="#how" onClick={() => setOpen(false)} className={s.mobileLink}>How it works</a>
-          <a href="#features" onClick={() => setOpen(false)} className={s.mobileLink}>Features</a>
-          <a href="#pricing" onClick={() => setOpen(false)} className={s.mobileLink}>Pricing</a>
+          <Link href="/#how" onClick={() => setOpen(false)} className={s.mobileLink}>How it works</Link>
+          <Link href="/#features" onClick={() => setOpen(false)} className={s.mobileLink}>Features</Link>
+          <Link href="/#pricing" onClick={() => setOpen(false)} className={s.mobileLink}>Pricing</Link>
+          <Link href="/blog" onClick={() => setOpen(false)} className={s.mobileLink}>Blog</Link>
           <div className="flex gap-2 pt-3">
             <SignedOut>
               <Link href="/login" className={`${s.signIn} flex-1 justify-center`}>Sign in</Link>
