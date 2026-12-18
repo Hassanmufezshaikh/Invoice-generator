@@ -1,8 +1,36 @@
 import mongoose from "mongoose";
 import Invoice from "../models/invoiceModel.js";
 import path from "path";
+import {
+  cleanString,
+  escapeRegex,
+  queryString,
+  safeImageUrl,
+} from "../middleware/security.js";
 
 const API_BASE = "http://localhost:4000";
+const MAX_ITEMS = 500;
+
+// Tax is a percentage: keep it a finite number between 0 and 100.
+function cleanTaxPercent(value, fallback = 0) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(Math.max(n, 0), 100);
+}
+
+// For updates: a field the client left out keeps its stored value.
+function keepOr(value, existing, maxLength = 2000) {
+  return value === undefined ? existing : cleanString(value, existing ?? "", maxLength);
+}
+
+// For updates of image fields: invalid values clear the image.
+function imageOr(value, existing) {
+  return value === undefined ? existing : safeImageUrl(value);
+}
+
+function firstDefined(...values) {
+  return values.find((v) => v !== undefined);
+}
 
 function computeTotals(items = [], taxPercent = 0) {
   const safe = Array.isArray(items) ? items.filter(Boolean) : [];
@@ -63,24 +91,21 @@ function uploadedFilesToUrls(req) {
 }
 
 function sanitizeItems(rawItems) {
-  const items = Array.isArray(rawItems) ? rawItems : [];
+  const items = Array.isArray(rawItems) ? rawItems.slice(0, MAX_ITEMS) : [];
 
   return items
     .map((item, index) => ({
-      id: item?.id ? String(item.id) : String(index + 1),
-      description:
-        typeof item?.description === "string"
-          ? item.description.trim()
-          : "",
+      id: cleanString(item?.id, "", 64) || String(index + 1),
+      description: cleanString(item?.description, "", 1000),
       qty: Number(item?.qty ?? 1),
       unitPrice: Number(item?.unitPrice ?? 0),
     }))
     .filter((item) => item.description.length > 0)
     .map((item) => ({
       ...item,
-      qty: Number.isFinite(item.qty) && item.qty > 0 ? item.qty : 1,
+      qty: Number.isFinite(item.qty) && item.qty > 0 && item.qty <= 1e9 ? item.qty : 1,
       unitPrice:
-        Number.isFinite(item.unitPrice) && item.unitPrice >= 0
+        Number.isFinite(item.unitPrice) && item.unitPrice >= 0 && item.unitPrice <= 1e12
           ? item.unitPrice
           : 0,
     }));
@@ -89,7 +114,7 @@ function sanitizeItems(rawItems) {
 function normalizeClient(clientValue) {
   if (typeof clientValue === "string" && clientValue.trim()) {
     return {
-      name: clientValue.trim(),
+      name: cleanString(clientValue, "", 200),
       email: "",
       address: "",
       phone: "",
@@ -98,10 +123,10 @@ function normalizeClient(clientValue) {
 
   if (clientValue && typeof clientValue === "object") {
     return {
-      name: clientValue.name ? String(clientValue.name).trim() : "",
-      email: clientValue.email ? String(clientValue.email).trim() : "",
-      address: clientValue.address ? String(clientValue.address).trim() : "",
-      phone: clientValue.phone ? String(clientValue.phone).trim() : "",
+      name: cleanString(clientValue.name, "", 200),
+      email: cleanString(clientValue.email, "", 254),
+      address: cleanString(clientValue.address, "", 1000),
+      phone: cleanString(clientValue.phone, "", 50),
     };
   }
 
@@ -156,17 +181,14 @@ export async function createInvoice(req, res) {
       });
     }
 
-    const taxPercent = Number(
+    const taxPercent = cleanTaxPercent(
       body.taxPercent ?? body.tax ?? body.defaultTaxPercent ?? 0
     );
 
     const totals = computeTotals(items, taxPercent);
     const fileUrls = uploadedFilesToUrls(req);
 
-    const invoiceNumberProvided =
-      typeof body.invoiceNumber === "string" && body.invoiceNumber.trim()
-        ? String(body.invoiceNumber).trim()
-        : null;
+    const invoiceNumberProvided = cleanString(body.invoiceNumber, "", 64) || null;
 
     if (invoiceNumberProvided) {
       const duplicate = await Invoice.exists({
@@ -188,33 +210,33 @@ export async function createInvoice(req, res) {
       _id: new mongoose.Types.ObjectId(),
       owner: userId,
       invoiceNumber,
-      issueDate: body.issueDate || new Date().toISOString().slice(0, 10),
-      dueDate: body.dueDate || "",
-      fromBusinessName: body.fromBusinessName || "",
-      fromEmail: body.fromEmail || "",
-      fromAddress: body.fromAddress || "",
-      fromPhone: body.fromPhone || "",
-      fromTaxId: body.fromTaxId || body.fromGst || "", // Support legacy GST field
+      issueDate:
+        cleanString(body.issueDate, "", 32) || new Date().toISOString().slice(0, 10),
+      dueDate: cleanString(body.dueDate, "", 32),
+      fromBusinessName: cleanString(body.fromBusinessName, "", 200),
+      fromEmail: cleanString(body.fromEmail, "", 254),
+      fromAddress: cleanString(body.fromAddress, "", 1000),
+      fromPhone: cleanString(body.fromPhone, "", 50),
+      fromTaxId: cleanString(body.fromTaxId || body.fromGst, "", 64), // Support legacy GST field
       client: normalizeClient(body.client),
       items,
       subtotal: totals.subtotal,
       tax: totals.tax,
       total: totals.total,
-      currency: body.currency || "USD",
-      status: body.status ? String(body.status).toLowerCase() : "draft",
+      currency: cleanString(body.currency, "", 10) || "USD",
+      status: cleanString(body.status, "", 20).toLowerCase() || "draft",
       taxPercent,
       logoDataUrl:
-        fileUrls.logoDataUrl || body.logoDataUrl || body.logo || null,
+        fileUrls.logoDataUrl || safeImageUrl(body.logoDataUrl || body.logo) || null,
       stampDataUrl:
-        fileUrls.stampDataUrl || body.stampDataUrl || body.stamp || null,
+        fileUrls.stampDataUrl || safeImageUrl(body.stampDataUrl || body.stamp) || null,
       signatureDataUrl:
         fileUrls.signatureDataUrl ||
-        body.signatureDataUrl ||
-        body.signature ||
+        safeImageUrl(body.signatureDataUrl || body.signature) ||
         null,
-      signatureName: body.signatureName || "",
-      signatureTitle: body.signatureTitle || "",
-      notes: body.notes || body.aiSource || "",
+      signatureName: cleanString(body.signatureName, "", 200),
+      signatureTitle: cleanString(body.signatureTitle, "", 200),
+      notes: cleanString(body.notes || body.aiSource, "", 5000),
     });
 
     let saved = null;
@@ -253,10 +275,12 @@ export async function createInvoice(req, res) {
     });
   } catch (err) {
     console.error("createInvoice error:", err);
+    if (err?.name === "ValidationError") {
+      return res.status(400).json({ success: false, message: "Invalid invoice data" });
+    }
     return res.status(500).json({
       success: false,
       message: "Server error",
-      detail: err?.message || String(err),
     });
   }
 }
@@ -274,11 +298,17 @@ export async function getInvoices(req, res) {
 
     const q = { owner: userId };
 
-    if (req.query.status) q.status = req.query.status;
-    if (req.query.invoiceNumber) q.invoiceNumber = req.query.invoiceNumber;
+    // Only plain strings reach the query: no objects ({"$ne": ...}) or arrays.
+    const status = queryString(req.query.status, 20);
+    const invoiceNumber = queryString(req.query.invoiceNumber, 64);
+    const searchText = queryString(req.query.search, 100);
 
-    if (req.query.search) {
-      const search = req.query.search.trim();
+    if (status) q.status = status;
+    if (invoiceNumber) q.invoiceNumber = invoiceNumber;
+
+    if (searchText) {
+      // Escaped, so the user's text is matched literally (no regex injection / ReDoS).
+      const search = escapeRegex(searchText);
       q.$or = [
         { fromEmail: { $regex: search, $options: "i" } },
         { "client.email": { $regex: search, $options: "i" } },
@@ -315,21 +345,18 @@ export async function getInvoiceById(req, res) {
 
     const { id } = req.params;
 
-    let inv;
-    if (isObjectIdString(id)) inv = await Invoice.findById(id);
-    else inv = await Invoice.findOne({ invoiceNumber: id });
+    // Scoped to the owner: another user's invoice looks exactly like a missing
+    // one (404), so invoice ids/numbers can't be probed.
+    const inv = await Invoice.findOne(
+      isObjectIdString(id)
+        ? { _id: id, owner: String(userId) }
+        : { invoiceNumber: String(id), owner: String(userId) }
+    );
 
     if (!inv) {
       return res.status(404).json({
         success: false,
         message: "Invoice not found",
-      });
-    }
-
-    if (inv.owner && String(inv.owner) !== String(userId)) {
-      return res.status(403).json({
-        success: false,
-        message: "Forbidden",
       });
     }
 
@@ -362,7 +389,7 @@ export async function updateInvoice(req, res) {
 
     const query = isObjectIdString(id)
       ? { _id: id, owner: userId }
-      : { invoiceNumber: id, owner: userId };
+      : { invoiceNumber: String(id), owner: userId };
 
     const existing = await Invoice.findOne(query);
 
@@ -373,12 +400,11 @@ export async function updateInvoice(req, res) {
       });
     }
 
-    if (
-      body.invoiceNumber &&
-      String(body.invoiceNumber).trim() !== existing.invoiceNumber
-    ) {
+    const newInvoiceNumber = cleanString(body.invoiceNumber, "", 64);
+
+    if (newInvoiceNumber && newInvoiceNumber !== existing.invoiceNumber) {
       const conflict = await Invoice.findOne({
-        invoiceNumber: String(body.invoiceNumber).trim(),
+        invoiceNumber: newInvoiceNumber,
       });
 
       if (conflict && String(conflict._id) !== String(existing._id)) {
@@ -405,28 +431,31 @@ export async function updateInvoice(req, res) {
       });
     }
 
-    const taxPercent = Number(
+    const taxPercent = cleanTaxPercent(
       body.taxPercent ??
         body.tax ??
         body.defaultTaxPercent ??
         existing.taxPercent ??
-        0
+        0,
+      existing.taxPercent ?? 0
     );
 
     const totals = computeTotals(items, taxPercent);
     const fileUrls = uploadedFilesToUrls(req);
 
     const update = {
-      invoiceNumber: body.invoiceNumber
-        ? String(body.invoiceNumber).trim()
-        : existing.invoiceNumber,
-      issueDate: body.issueDate ?? existing.issueDate,
-      dueDate: body.dueDate ?? existing.dueDate,
-      fromBusinessName: body.fromBusinessName ?? existing.fromBusinessName,
-      fromEmail: body.fromEmail ?? existing.fromEmail,
-      fromAddress: body.fromAddress ?? existing.fromAddress,
-      fromPhone: body.fromPhone ?? existing.fromPhone,
-      fromTaxId: body.fromTaxId ?? body.fromGst ?? existing.fromTaxId ?? existing.fromGst,
+      invoiceNumber: newInvoiceNumber || existing.invoiceNumber,
+      issueDate: keepOr(body.issueDate, existing.issueDate, 32),
+      dueDate: keepOr(body.dueDate, existing.dueDate, 32),
+      fromBusinessName: keepOr(body.fromBusinessName, existing.fromBusinessName, 200),
+      fromEmail: keepOr(body.fromEmail, existing.fromEmail, 254),
+      fromAddress: keepOr(body.fromAddress, existing.fromAddress, 1000),
+      fromPhone: keepOr(body.fromPhone, existing.fromPhone, 50),
+      fromTaxId: keepOr(
+        firstDefined(body.fromTaxId, body.fromGst),
+        existing.fromTaxId ?? existing.fromGst,
+        64
+      ),
       client:
         body.client !== undefined
           ? normalizeClient(body.client)
@@ -435,29 +464,24 @@ export async function updateInvoice(req, res) {
       subtotal: totals.subtotal,
       tax: totals.tax,
       total: totals.total,
-      currency: body.currency ?? existing.currency,
-      status: body.status
-        ? String(body.status).toLowerCase()
-        : existing.status,
+      currency: keepOr(body.currency, existing.currency, 10),
+      status: cleanString(body.status, "", 20).toLowerCase() || existing.status,
       taxPercent,
       logoDataUrl:
         fileUrls.logoDataUrl ??
-        body.logoDataUrl ??
-        body.logo ??
-        existing.logoDataUrl,
+        imageOr(firstDefined(body.logoDataUrl, body.logo), existing.logoDataUrl),
       stampDataUrl:
         fileUrls.stampDataUrl ??
-        body.stampDataUrl ??
-        body.stamp ??
-        existing.stampDataUrl,
+        imageOr(firstDefined(body.stampDataUrl, body.stamp), existing.stampDataUrl),
       signatureDataUrl:
         fileUrls.signatureDataUrl ??
-        body.signatureDataUrl ??
-        body.signature ??
-        existing.signatureDataUrl,
-      signatureName: body.signatureName ?? existing.signatureName,
-      signatureTitle: body.signatureTitle ?? existing.signatureTitle,
-      notes: body.notes ?? body.aiSource ?? existing.notes,
+        imageOr(
+          firstDefined(body.signatureDataUrl, body.signature),
+          existing.signatureDataUrl
+        ),
+      signatureName: keepOr(body.signatureName, existing.signatureName, 200),
+      signatureTitle: keepOr(body.signatureTitle, existing.signatureTitle, 200),
+      notes: keepOr(firstDefined(body.notes, body.aiSource), existing.notes, 5000),
     };
 
     const updated = await Invoice.findByIdAndUpdate(
@@ -473,10 +497,12 @@ export async function updateInvoice(req, res) {
     });
   } catch (err) {
     console.error("updateInvoice error:", err);
+    if (err?.name === "ValidationError") {
+      return res.status(400).json({ success: false, message: "Invalid invoice data" });
+    }
     return res.status(500).json({
       success: false,
       message: "Server error",
-      detail: err?.message || String(err),
     });
   }
 }
@@ -496,7 +522,7 @@ export async function deleteInvoice(req, res) {
 
     const query = isObjectIdString(id)
       ? { _id: id, owner: userId }
-      : { invoiceNumber: id, owner: userId };
+      : { invoiceNumber: String(id), owner: userId };
 
     const found = await Invoice.findOne(query);
 

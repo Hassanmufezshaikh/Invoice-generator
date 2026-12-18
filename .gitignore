@@ -4,6 +4,9 @@ node_modules
 .env.*
 **/.env
 **/.env.*
+# The template has placeholders only, so it is safe (and useful) to commit.
+!.env.example
+!**/.env.example
 .DS_Store
 npm-debug.log*
 backend/uploads/

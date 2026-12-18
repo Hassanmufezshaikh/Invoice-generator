@@ -1,6 +1,8 @@
 import express from 'express';
 import multer from 'multer';
 import path from 'path'
+import fs from 'fs/promises';
+import crypto from 'crypto';
 
 import { requireAuth } from '../middleware/requireAuth.js';
 import { createBusinessProfile, getMyBusinessProfile, updateBusinessProfile } from '../controllers/businessProfileController.js';
@@ -25,14 +27,15 @@ const storage = multer.diskStorage({
         cb(null,path.join(process.cwd(),"uploads"));
     },
     filename:(req, file, cb)=>{
-       const unique = Date.now() + "-" + Math.round(Math.random() * 1e9);
+       // Unguessable name: uploads are served publicly, so the name is the only protection.
+       const unique = Date.now() + "-" + crypto.randomBytes(16).toString("hex");
        cb(null, `business-${unique}${IMAGE_TYPES[file.mimetype]}`);
     },
 });
 
 const upload = multer({
     storage,
-    limits: { fileSize: MAX_FILE_SIZE },
+    limits: { fileSize: MAX_FILE_SIZE, files: 3, fields: 30, fieldSize: 100 * 1024 },
     fileFilter: (req, file, cb) => {
         if (IMAGE_TYPES[file.mimetype]) return cb(null, true);
         const err = new Error(`${file.fieldname}: only PNG, JPG, WEBP or GIF images are allowed`);
@@ -65,11 +68,50 @@ function handleUploads(req, res, next) {
     });
 }
 
+// The MIME type above is whatever the client claims. Check the file's first
+// bytes too, so a script or HTML file renamed to .png is rejected and deleted.
+const SIGNATURES = {
+    "image/png": (b) => b.length >= 8 && b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])),
+    "image/jpeg": (b) => b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff,
+    "image/gif": (b) => b.length >= 6 && /^GIF8[79]a$/.test(b.subarray(0, 6).toString("latin1")),
+    "image/webp": (b) => b.length >= 12 && b.subarray(0, 4).toString("latin1") === "RIFF" && b.subarray(8, 12).toString("latin1") === "WEBP",
+};
+
+async function readHead(filePath) {
+    const handle = await fs.open(filePath, "r");
+    try {
+        const buf = Buffer.alloc(12);
+        const { bytesRead } = await handle.read(buf, 0, 12, 0);
+        return buf.subarray(0, bytesRead);
+    } finally {
+        await handle.close();
+    }
+}
+
+async function verifyImageContents(req, res, next) {
+    const files = Object.values(req.files || {}).flat();
+    try {
+        for (const file of files) {
+            const check = SIGNATURES[file.mimetype];
+            if (!check || !check(await readHead(file.path))) {
+                await Promise.all(files.map((f) => fs.unlink(f.path).catch(() => {})));
+                return res.status(400).json({
+                    success: false,
+                    message: `${file.fieldname}: file is not a valid PNG, JPG, WEBP or GIF image`,
+                });
+            }
+        }
+        return next();
+    } catch (err) {
+        return next(err);
+    }
+}
+
 // create
-businessProfileRouter.post("/", handleUploads, createBusinessProfile);
+businessProfileRouter.post("/", handleUploads, verifyImageContents, createBusinessProfile);
 
 // to update
-businessProfileRouter.put("/:id", handleUploads, updateBusinessProfile);
+businessProfileRouter.put("/:id", handleUploads, verifyImageContents, updateBusinessProfile);
 
 businessProfileRouter.get("/me", getMyBusinessProfile);
 
