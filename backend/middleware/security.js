@@ -33,6 +33,13 @@ export const aiLimiter = limiter({
   message: "AI generation limit reached, please try again later.",
 });
 
+// Public waitlist sign-ups: a handful per hour is plenty for a person.
+export const waitlistLimiter = limiter({
+  windowMs: 60 * 60 * 1000,
+  limit: 5,
+  message: "Too many sign-ups from here, please try again later.",
+});
+
 // Escape user text before putting it in a MongoDB $regex, so a search
 // can't inject regex syntax (or a catastrophic-backtracking pattern).
 export function escapeRegex(text) {

@@ -9,6 +9,8 @@ import authRouter from "./routes/authRouter.js";
 import invoiceRouter from "./routes/invoiceRouter.js";
 import businessProfileRouter from "./routes/businessProfileRouter.js";
 import aiInvoiceRouter from "./routes/aiInvoiceRouter.js";
+import recoveryRouter from "./routes/recoveryRouter.js";
+import waitlistRouter from "./routes/waitlistRouter.js";
 import { apiLimiter, csrfProtection, ALLOWED_ORIGIN } from "./middleware/security.js";
 
 const app = express();
@@ -66,6 +68,8 @@ app.use("/api/auth", authRouter);
 app.use("/api/invoices", invoiceRouter); // plural
 app.use("/api/businessProfile", businessProfileRouter);
 app.use("/api/ai", aiInvoiceRouter);
+app.use("/api/recovery", recoveryRouter);
+app.use("/api/waitlist", waitlistRouter);
 
 app.get("/", (req, res) => {
   res.send("API WORKING");
