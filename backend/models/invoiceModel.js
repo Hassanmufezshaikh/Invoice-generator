@@ -68,6 +68,22 @@ const invoiceSchema = new mongoose.Schema({
     currency: { type: String, default: "USD" },
     status: { type: String, enum: ["draft", "unpaid", "paid", "overdue"], default: "draft" },
 
+    // Every status the invoice has had, oldest first. Written by the server only.
+    statusHistory: {
+      type: [
+        new mongoose.Schema(
+          {
+            status: { type: String, enum: ["draft", "unpaid", "paid", "overdue"], required: true },
+            at: { type: Date, required: true },
+          },
+          { _id: false }
+        ),
+      ],
+      default: [],
+    },
+
+    notes: { type: String, default: "" },
+
     // FOR ASSETS HANDLE
         logoDataUrl: { type: String, default: null },
     stampDataUrl: { type: String, default: null },

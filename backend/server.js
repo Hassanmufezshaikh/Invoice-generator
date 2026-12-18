@@ -12,7 +12,7 @@ import aiInvoiceRouter from "./routes/aiInvoiceRouter.js";
 import { apiLimiter, csrfProtection, ALLOWED_ORIGIN } from "./middleware/security.js";
 
 const app = express();
-const port = 4000;
+const port = Number(process.env.PORT) || 4000;
 const uploadsDir = path.join(process.cwd(), "uploads");
 fs.mkdirSync(uploadsDir, { recursive: true });
 
