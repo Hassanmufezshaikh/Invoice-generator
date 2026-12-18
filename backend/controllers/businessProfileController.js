@@ -8,6 +8,17 @@ function cleanBrandColor(value) {
   return /^#[0-9a-fA-F]{6}$/.test(s) ? s.toUpperCase() : "";
 }
 
+// "UDYAM-MH-01-0001234": keep only letters, digits and dashes, upper-cased.
+function cleanUdyam(value) {
+  return cleanString(value, "", 40).toUpperCase().replace(/[^A-Z0-9-]/g, "");
+}
+
+const ENTERPRISE_TYPES = ["micro", "small", "medium"];
+function cleanEnterpriseType(value) {
+  const s = cleanString(value, "", 10).toLowerCase();
+  return ENTERPRISE_TYPES.includes(s) ? s : "";
+}
+
 const API_BASE = 'http://localhost:4000';
 
 function cleanTaxPercent(value) {
@@ -62,6 +73,8 @@ export async function createBusinessProfile(req,res) {
       defaultTaxPercent:
         body.defaultTaxPercent !== undefined ? cleanTaxPercent(body.defaultTaxPercent) : 0,
       brandColor: cleanBrandColor(body.brandColor),
+      udyamNumber: cleanUdyam(body.udyamNumber),
+      enterpriseType: cleanEnterpriseType(body.enterpriseType),
     });
 
     const saved = await profile.save();
@@ -129,6 +142,8 @@ export async function updateBusinessProfile(req,res){
     if (body.signatureOwnerTitle !== undefined) update.signatureOwnerTitle = cleanString(body.signatureOwnerTitle, "", 200);
     if (body.defaultTaxPercent !== undefined) update.defaultTaxPercent = cleanTaxPercent(body.defaultTaxPercent);
     if (body.brandColor !== undefined) update.brandColor = cleanBrandColor(body.brandColor);
+    if (body.udyamNumber !== undefined) update.udyamNumber = cleanUdyam(body.udyamNumber);
+    if (body.enterpriseType !== undefined) update.enterpriseType = cleanEnterpriseType(body.enterpriseType);
 
     const updated = await BusinessProfile.findByIdAndUpdate(existing._id,{ $set: update },{
    new: true,

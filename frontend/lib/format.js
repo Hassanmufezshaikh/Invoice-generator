@@ -3,7 +3,8 @@
 export function formatMoney(amount = 0, currency = "USD") {
   const n = Number(amount) || 0;
   try {
-    return new Intl.NumberFormat(currency === "EUR" ? "de-DE" : "en-US", {
+    const locale = currency === "EUR" ? "de-DE" : currency === "INR" ? "en-IN" : "en-US";
+    return new Intl.NumberFormat(locale, {
       style: "currency",
       currency: currency || "USD",
       minimumFractionDigits: 2,
@@ -64,6 +65,16 @@ export function dueInfo(dueDate, status) {
   if (days === 0) return { tone: "soon", label: "Due today", days };
   if (days <= 7) return { tone: "soon", label: `Due in ${days} day${days === 1 ? "" : "s"}`, days };
   return { tone: s === "draft" ? "draft" : "later", label: `Due ${formatDate(dueDate, { day: "numeric", month: "short" })}`, days };
+}
+
+export const CURRENCIES = [
+  { code: "INR", label: "₹ INR", symbol: "₹" },
+  { code: "USD", label: "$ USD", symbol: "$" },
+  { code: "EUR", label: "€ EUR", symbol: "€" },
+];
+
+export function currencySymbol(code) {
+  return CURRENCIES.find((c) => c.code === code)?.symbol || "$";
 }
 
 export function isOutstanding(inv) {

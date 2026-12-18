@@ -54,6 +54,7 @@ function buildInvoicePrompt(promptText) {
         unitPrice: 0,
       },
     ],
+    currency: "",
     taxPercent: 0,
     notes: "",
   };
@@ -70,6 +71,7 @@ Task:
 - The JSON must include all fields from the schema below, even if empty.
 - Dates must be in YYYY-MM-DD format.
 - qty, unitPrice, and taxPercent must be numbers.
+- currency must be "USD", "EUR" or "INR" ("INR" for rupees, Rs or ₹), or "" if the input doesn't say.
 
 Schema:
 ${JSON.stringify(invoiceTemplate, null, 2)}

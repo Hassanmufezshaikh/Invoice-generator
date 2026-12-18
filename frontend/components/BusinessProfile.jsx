@@ -22,7 +22,16 @@ const EMPTY = {
   signatureOwnerTitle: "",
   defaultTaxPercent: 0,
   brandColor: "",
+  udyamNumber: "",
+  enterpriseType: "",
 };
+
+const ENTERPRISE_TYPES = [
+  ["", "Not registered / not sure"],
+  ["micro", "Micro"],
+  ["small", "Small"],
+  ["medium", "Medium"],
+];
 
 const IMAGE_FIELD = { logo: "logoUrl", stamp: "stampUrl", signature: "signatureUrl" };
 
@@ -52,6 +61,8 @@ function fromServer(data) {
       signatureOwnerTitle: data.signatureOwnerTitle ?? "",
       defaultTaxPercent: data.defaultTaxPercent ?? 0,
       brandColor: data.brandColor ?? "",
+      udyamNumber: data.udyamNumber ?? "",
+      enterpriseType: data.enterpriseType ?? "",
     },
     id: data._id ?? null,
     images: {
@@ -238,8 +249,8 @@ const BusinessProfile = () => {
                 <textarea id="bp-address" rows={2} value={meta.address} onChange={(e) => set("address", e.target.value)} placeholder="Optional" className={s.textarea} />
               </div>
               <div>
-                <label className={s.label} htmlFor="bp-tax-id">Tax ID (EIN or VAT)</label>
-                <input id="bp-tax-id" value={meta.taxId} onChange={(e) => set("taxId", e.target.value)} placeholder="e.g. 12-3456789" className={s.input} />
+                <label className={s.label} htmlFor="bp-tax-id">Tax ID (GSTIN, EIN or VAT)</label>
+                <input id="bp-tax-id" value={meta.taxId} onChange={(e) => set("taxId", e.target.value)} placeholder="e.g. 27ABCDE1234F1Z5" className={s.input} />
               </div>
               <div>
                 <label className={s.label} htmlFor="bp-tax">Usual tax rate</label>
@@ -260,6 +271,30 @@ const BusinessProfile = () => {
                 <p id="bp-tax-hint" className={s.hint}>Filled in on new invoices. You can change it per invoice.</p>
               </div>
             </div>
+          </section>
+
+          <section className={s.card} aria-labelledby="bp-msme">
+            <h2 id="bp-msme" className={s.cardTitle}>MSME registration (India)</h2>
+            <p className={s.hint}>
+              With a Udyam number, late-paying clients owe you interest under the MSMED Act. We use it for interest, demand notices and the MSME Samadhaan pack.
+            </p>
+            <div className={s.grid2}>
+              <div>
+                <label className={s.label} htmlFor="bp-udyam">Udyam registration number</label>
+                <input id="bp-udyam" value={meta.udyamNumber} onChange={(e) => set("udyamNumber", e.target.value.toUpperCase())} placeholder="e.g. UDYAM-MH-01-0001234" className={s.input} />
+              </div>
+              <div>
+                <label className={s.label} htmlFor="bp-enterprise">Enterprise type</label>
+                <select id="bp-enterprise" value={meta.enterpriseType} onChange={(e) => set("enterpriseType", e.target.value)} className={s.input}>
+                  {ENTERPRISE_TYPES.map(([v, label]) => (
+                    <option key={v} value={v}>{label}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            {meta.enterpriseType === "medium" && (
+              <p className={s.hint}>Medium enterprises can still claim interest, but MSME Samadhaan only accepts micro and small enterprises.</p>
+            )}
           </section>
 
           <section className={s.card} aria-labelledby="bp-brand">
