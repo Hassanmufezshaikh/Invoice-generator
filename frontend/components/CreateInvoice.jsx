@@ -3,6 +3,7 @@
 import React, { useEffect, useState, useCallback } from "react";
 import { useRouter, useParams } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
+import { apiFetch } from "@/lib/apiFetch";
 import StatusBadge from "@/components/StatusBadge";
 import { getNavState, setNavState } from "@/lib/navState";
 import {
@@ -347,11 +348,9 @@ export default function CreateInvoice() {
 
       // If we have token, ask server
       try {
-        const token = await obtainToken();
         const headers = { Accept: "application/json" };
-        if (token) headers["Authorization"] = `Bearer ${token}`;
 
-        const res = await fetch(
+        const res = await apiFetch(
           `${API_BASE}/api/invoices?invoiceNumber=${encodeURIComponent(
             candidate
           )}`,
@@ -407,10 +406,9 @@ export default function CreateInvoice() {
       try {
         const token = await obtainToken();
         if (!token) return;
-        const res = await fetch(`${API_BASE}/api/businessProfile/me`, {
+        const res = await apiFetch(`${API_BASE}/api/businessProfile/me`, {
           method: "GET",
           headers: {
-            Authorization: `Bearer ${token}`,
             Accept: "application/json",
           },
         });
@@ -540,11 +538,9 @@ export default function CreateInvoice() {
       if (isEditing && !invoiceFromState) {
         setLoading(true);
         try {
-          const token = await obtainToken();
           const headers = { Accept: "application/json" };
-          if (token) headers["Authorization"] = `Bearer ${token}`;
 
-          const res = await fetch(`${API_BASE}/api/invoices/${id}`, {
+          const res = await apiFetch(`${API_BASE}/api/invoices/${id}`, {
             method: "GET",
             headers,
           });
@@ -710,12 +706,10 @@ export default function CreateInvoice() {
           : `${API_BASE}/api/invoices`;
       const method = isEditing && invoice.id ? "PUT" : "POST";
 
-      // try to obtain auth token; if present include Authorization
-      const token = await obtainToken();
+      // the session cookie is sent by apiFetch (credentials: "include")
       const headers = { "Content-Type": "application/json" };
-      if (token) headers["Authorization"] = `Bearer ${token}`;
 
-      const res = await fetch(endpoint, {
+      const res = await apiFetch(endpoint, {
         method,
         headers,
         body: JSON.stringify(prepared),

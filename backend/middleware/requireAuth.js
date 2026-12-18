@@ -16,12 +16,36 @@ if (JWT_SECRET.length < 32) {
 
 const JWT_ALGORITHM = "HS256";
 
-// Verifies the "Authorization: Bearer <token>" header and attaches
-// req.userId / req.userEmail for downstream handlers.
+// Name of the httpOnly cookie that carries the session JWT.
+export const SESSION_COOKIE = "token";
+
+// Reads one cookie from the raw Cookie header (no cookie-parser dependency).
+export function readCookie(req, name) {
+  const header = req.headers.cookie;
+  if (!header) return null;
+  for (const part of header.split(";")) {
+    const eq = part.indexOf("=");
+    if (eq === -1) continue;
+    if (part.slice(0, eq).trim() !== name) continue;
+    const raw = part.slice(eq + 1).trim();
+    try {
+      return decodeURIComponent(raw) || null;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+// Verifies the session JWT and attaches req.userId / req.userEmail for
+// downstream handlers. The token comes from the httpOnly "token" cookie; the
+// "Authorization: Bearer <token>" header is still accepted for now (scripts,
+// older clients) but the browser app no longer uses it.
 export function requireAuth(req, res, next) {
   try {
     const header = req.headers.authorization || "";
-    const token = header.startsWith("Bearer ") ? header.slice(7).trim() : null;
+    const bearer = header.startsWith("Bearer ") ? header.slice(7).trim() : null;
+    const token = readCookie(req, SESSION_COOKIE) || bearer;
 
     if (!token) {
       return res.status(401).json({

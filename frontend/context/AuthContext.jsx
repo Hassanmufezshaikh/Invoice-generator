@@ -9,67 +9,43 @@ import {
   useState,
 } from "react";
 
+import { apiFetch } from "@/lib/apiFetch";
+
 const API_BASE = "http://localhost:4000";
-const TOKEN_KEY = "token";
+
+// Old builds kept the JWT here; it is removed on load so it can't be stolen.
+const LEGACY_TOKEN_KEY = "token";
+
+// getToken() can't return the real JWT any more (it's in an httpOnly cookie
+// the page can't read). Components only use it as "am I signed in?" before
+// calling the API, so it returns this placeholder when signed in, else null.
+const COOKIE_SESSION = "cookie-session";
 
 const AuthContext = createContext(null);
 
-function readStoredToken() {
+function clearLegacyToken() {
   try {
-    return localStorage.getItem(TOKEN_KEY);
-  } catch {
-    return null;
-  }
-}
-
-function writeStoredToken(token) {
-  try {
-    if (token) localStorage.setItem(TOKEN_KEY, token);
-    else localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(LEGACY_TOKEN_KEY);
   } catch {
     /* ignore storage errors */
   }
 }
 
 export function AuthProvider({ children }) {
-  // Start null on both server and client render to avoid a hydration
-  // mismatch (localStorage isn't available during server rendering); the
-  // real stored token is picked up in the effect below, right before the
-  // existing "validate against /api/auth/me" effect runs.
-  const [token, setToken] = useState(null);
   const [user, setUser] = useState(null);
   const [isLoaded, setIsLoaded] = useState(false);
-  const [hydrated, setHydrated] = useState(false);
 
+  // On load, ask the API who we are; the browser sends the session cookie.
   useEffect(() => {
-    setToken(readStoredToken());
-    setHydrated(true);
-  }, []);
-
-  // Validate the stored token on load / whenever it changes.
-  useEffect(() => {
-    if (!hydrated) return;
     let cancelled = false;
+    clearLegacyToken();
 
     async function loadMe() {
-      if (!token) {
-        setUser(null);
-        setIsLoaded(true);
-        return;
-      }
       try {
-        const res = await fetch(`${API_BASE}/api/auth/me`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
+        const res = await apiFetch(`${API_BASE}/api/auth/me`);
         const data = await res.json().catch(() => ({}));
         if (cancelled) return;
-        if (res.ok && data.success) {
-          setUser(data.user);
-        } else {
-          setUser(null);
-          setToken(null);
-          writeStoredToken(null);
-        }
+        setUser(res.ok && data.success ? data.user : null);
       } catch {
         if (!cancelled) setUser(null);
       } finally {
@@ -81,11 +57,9 @@ export function AuthProvider({ children }) {
     return () => {
       cancelled = true;
     };
-  }, [token, hydrated]);
+  }, []);
 
-  const applySession = useCallback((nextToken, nextUser) => {
-    setToken(nextToken);
-    writeStoredToken(nextToken);
+  const applySession = useCallback((nextUser) => {
     setUser(nextUser || null);
     setIsLoaded(true);
   }, []);
@@ -93,7 +67,7 @@ export function AuthProvider({ children }) {
   const register = useCallback(
     async ({ name, email, password }) => {
       try {
-        const res = await fetch(`${API_BASE}/api/auth/register`, {
+        const res = await apiFetch(`${API_BASE}/api/auth/register`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ name, email, password }),
@@ -102,7 +76,7 @@ export function AuthProvider({ children }) {
         if (!res.ok || !data.success) {
           return { ok: false, error: data.message || "Registration failed" };
         }
-        applySession(data.token, data.user);
+        applySession(data.user);
         return { ok: true };
       } catch {
         return { ok: false, error: "Network error" };
@@ -114,7 +88,7 @@ export function AuthProvider({ children }) {
   const login = useCallback(
     async ({ email, password }) => {
       try {
-        const res = await fetch(`${API_BASE}/api/auth/login`, {
+        const res = await apiFetch(`${API_BASE}/api/auth/login`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ email, password }),
@@ -123,7 +97,7 @@ export function AuthProvider({ children }) {
         if (!res.ok || !data.success) {
           return { ok: false, error: data.message || "Login failed" };
         }
-        applySession(data.token, data.user);
+        applySession(data.user);
         return { ok: true };
       } catch {
         return { ok: false, error: "Network error" };
@@ -132,28 +106,35 @@ export function AuthProvider({ children }) {
     [applySession]
   );
 
-  const logout = useCallback(() => {
-    setToken(null);
+  const logout = useCallback(async () => {
     setUser(null);
-    writeStoredToken(null);
+    try {
+      await apiFetch(`${API_BASE}/api/auth/logout`, { method: "POST" });
+    } catch {
+      /* the local state is cleared either way */
+    }
   }, []);
 
   // Clerk-compatible: accepts (and ignores) an options arg, returns a promise.
-  const getToken = useCallback(async () => readStoredToken(), []);
+  // Returns a placeholder, not a JWT (see COOKIE_SESSION above).
+  const getToken = useCallback(
+    async () => (user ? COOKIE_SESSION : null),
+    [user]
+  );
 
   const value = useMemo(
     () => ({
       user,
-      token,
+      token: user ? COOKIE_SESSION : null,
       isLoaded,
-      isSignedIn: Boolean(token && user),
+      isSignedIn: Boolean(user),
       getToken,
       login,
       register,
       logout,
       signOut: logout,
     }),
-    [user, token, isLoaded, getToken, login, register, logout]
+    [user, isLoaded, getToken, login, register, logout]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

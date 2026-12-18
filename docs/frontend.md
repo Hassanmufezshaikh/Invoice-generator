@@ -20,10 +20,10 @@ Route files under `app/` are thin wrappers. Logic and markup live in `components
 
 ## Patterns every data component repeats
 
-Copy these from a sibling component; there is no shared API module.
+Copy these from a sibling component. The only shared API helper is `lib/apiFetch.js`.
 
 - **Client component:** `"use client"` at the top. Everything that fetches runs on the client.
-- **Token:** a local `obtainToken` callback around `useAuth().getToken`, then `fetch(`${API_BASE}/api/...`, { headers: { Authorization: `Bearer ${token}` } })`.
+- **API calls:** always `apiFetch(`${API_BASE}/api/...`, options)` from `@/lib/apiFetch`, never bare `fetch`. It sends the httpOnly session cookie (`credentials: "include"`) and the `X-Requested-With` CSRF header; without that header the API answers 403 on POST/PUT/DELETE. Don't add an `Authorization` header. A local `obtainToken` callback around `useAuth().getToken` is still used as a "signed in?" check (it returns a placeholder, not the JWT).
 - **`API_BASE`** is a local constant (`"http://localhost:4000"`; `Dashboard` calls it `API_BASE_URL`).
 - **`resolveImageUrl`** (duplicated in several components) rewrites `localhost` and relative `/uploads/...` URLs onto `API_BASE`. Pass every logo, stamp or signature URL through it before rendering.
 - **`normalizeInvoiceFromServer`** (in `Invoices.jsx`) sets `id = invoiceNumber || _id` and merges the `*DataUrl` / `*Url` / bare image aliases.

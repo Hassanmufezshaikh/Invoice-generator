@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { dashboardStyles } from '@/assets/dummyStyles';
 import { useAuth } from "@/context/AuthContext";
+import { apiFetch } from "@/lib/apiFetch";
 import KpiCard from '@/components/KpiCard';
 import { EyeIcon, FileText, FileTextIcon } from "lucide-react";
 import StatusBadge from '@/components/StatusBadge';
@@ -80,11 +81,9 @@ const Dashboard = () => {
     setError(null);
 
     try {
-      const token = await obtainToken();
       const headers = { Accept: "application/json" };
-      if (token) headers["Authorization"] = `Bearer ${token}`;
 
-      const res = await fetch(`${API_BASE_URL}/api/invoices`, { method: "GET", headers });
+      const res = await apiFetch(`${API_BASE_URL}/api/invoices`, { method: "GET", headers });
 
       const json = await res.json().catch(() => null);
 
@@ -132,10 +131,9 @@ const Dashboard = () => {
       const token = await obtainToken();
       if (!token) return;
 
-      const res = await fetch(`${API_BASE_URL}/api/businessProfile/me`, {
+      const res = await apiFetch(`${API_BASE_URL}/api/businessProfile/me`, {
         method: "GET",
         headers: {
-          Authorization: `Bearer ${token}`,
           Accept: "application/json",
         },
       });

@@ -2,9 +2,10 @@ import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import validator from "validator";
 import User from "../models/userModel.js";
-import { JWT_SECRET, JWT_ALGORITHM } from "../middleware/requireAuth.js";
+import { JWT_SECRET, JWT_ALGORITHM, SESSION_COOKIE } from "../middleware/requireAuth.js";
 
 const TOKEN_TTL = "7d";
+const TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const BCRYPT_ROUNDS = 12;
 // bcrypt only uses the first 72 bytes; a cap also stops huge-password DoS.
 const MAX_PASSWORD_LENGTH = 72;
@@ -17,6 +18,27 @@ function signToken(user) {
   return jwt.sign({ sub: user._id.toString(), email: user.email }, JWT_SECRET, {
     expiresIn: TOKEN_TTL,
     algorithm: JWT_ALGORITHM,
+  });
+}
+
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
+
+// Cookie options for the session. httpOnly keeps the JWT away from page
+// JavaScript (an XSS can't read it); SameSite=Strict keeps other sites from
+// sending it; Secure everywhere except plain-HTTP localhost development.
+function sessionCookieOptions(req) {
+  return {
+    httpOnly: true,
+    sameSite: "strict",
+    secure: !LOCAL_HOSTS.has(req.hostname),
+    path: "/",
+  };
+}
+
+function setSessionCookie(req, res, user) {
+  res.cookie(SESSION_COOKIE, signToken(user), {
+    ...sessionCookieOptions(req),
+    maxAge: TOKEN_TTL_MS,
   });
 }
 
@@ -66,11 +88,9 @@ export async function register(req, res) {
       passwordHash,
     });
 
-    return res.status(201).json({
-      success: true,
-      token: signToken(user),
-      user: publicUser(user),
-    });
+    // The JWT goes only in the httpOnly cookie, never in the JSON body.
+    setSessionCookie(req, res, user);
+    return res.status(201).json({ success: true, user: publicUser(user) });
   } catch (err) {
     console.error("register error:", err);
     return res.status(500).json({ success: false, message: "Server error" });
@@ -101,11 +121,8 @@ export async function login(req, res) {
       return res.status(401).json({ success: false, message: "Invalid email or password" });
     }
 
-    return res.status(200).json({
-      success: true,
-      token: signToken(user),
-      user: publicUser(user),
-    });
+    setSessionCookie(req, res, user);
+    return res.status(200).json({ success: true, user: publicUser(user) });
   } catch (err) {
     console.error("login error:", err);
     return res.status(500).json({ success: false, message: "Server error" });
@@ -124,4 +141,12 @@ export async function me(req, res) {
     console.error("me error:", err);
     return res.status(500).json({ success: false, message: "Server error" });
   }
+}
+
+// POST /api/auth/logout  (no auth needed: clearing a missing cookie is fine)
+// JWTs are stateless, so this only removes the browser's cookie; a copied
+// token stays valid until it expires.
+export function logout(req, res) {
+  res.clearCookie(SESSION_COOKIE, sessionCookieOptions(req));
+  return res.status(200).json({ success: true });
 }

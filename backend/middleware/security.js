@@ -77,3 +77,31 @@ export function safeImageUrl(value) {
   }
   return null;
 }
+
+// The one browser origin allowed to call the API with credentials. Used by
+// CORS in server.js and by the CSRF check below.
+export const ALLOWED_ORIGIN = process.env.CORS_ORIGIN || "http://localhost:5173";
+
+const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+
+// CSRF protection for cookie sessions. Every state-changing request must
+// carry "X-Requested-With: XMLHttpRequest". A plain HTML form or a
+// cross-origin "simple" request can't set a custom header, and a cross-origin
+// fetch that tries to is stopped by the CORS preflight (only ALLOWED_ORIGIN
+// passes). If the browser sends an Origin header, it must be ALLOWED_ORIGIN.
+// Together with the SameSite=Strict cookie this blocks cross-site and
+// same-site (other localhost port) request forgery.
+export function csrfProtection(req, res, next) {
+  if (SAFE_METHODS.has(req.method)) return next();
+
+  const origin = req.headers.origin;
+  if (origin && origin !== ALLOWED_ORIGIN) {
+    return res.status(403).json({ success: false, message: "Origin not allowed" });
+  }
+  if (req.headers["x-requested-with"] !== "XMLHttpRequest") {
+    return res
+      .status(403)
+      .json({ success: false, message: "Missing CSRF header (X-Requested-With)" });
+  }
+  return next();
+}

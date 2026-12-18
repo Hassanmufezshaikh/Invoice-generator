@@ -7,7 +7,8 @@ What protects the app, and what to keep doing when changing it.
 | Area | Protection | Where |
 |---|---|---|
 | Secrets | `JWT_SECRET` is required (server exits without it, warns under 32 chars). `.env` is git-ignored; only `.env.example` (placeholders) is committed | `middleware/requireAuth.js`, `.gitignore` |
-| Sessions | JWTs signed and verified with HS256 only; `sub` must be present | `middleware/requireAuth.js` |
+| Sessions | JWTs signed and verified with HS256 only; `sub` must be present. Stored only in an `HttpOnly`, `SameSite=Strict` cookie (`Secure` off localhost, 7 days), never in `localStorage` or a response body, so XSS can't read it. `POST /api/auth/logout` clears it | `middleware/requireAuth.js`, `controllers/authController.js` |
+| CSRF | POST/PUT/PATCH/DELETE under `/api` need `X-Requested-With: XMLHttpRequest` and, if an `Origin` is sent, it must equal `CORS_ORIGIN`; otherwise 403. CORS allows only that exact origin with credentials | `csrfProtection` in `middleware/security.js`, `server.js`, `frontend/lib/apiFetch.js` |
 | Passwords | bcrypt, 12 rounds; 8–72 bytes on sign-up; login compares against a dummy hash for unknown emails, so timing doesn't reveal which emails exist | `controllers/authController.js` |
 | Brute force / abuse | Rate limits: 1000 req / 15 min per IP on `/api`, 20 / 15 min on login + register, 30 / hour on AI generation | `middleware/security.js` |
 | NoSQL injection | Query params must be strings; body text fields go through `cleanString`; ids are strings | controllers |
@@ -23,8 +24,9 @@ What protects the app, and what to keep doing when changing it.
 
 ## Known gaps (not fixed yet)
 
-- **Token in `localStorage`.** Any XSS can steal it. Moving to an `httpOnly`, `SameSite` cookie needs CSRF protection and changes every fetch call.
-- **No token revocation.** Tokens live 7 days; logout only deletes the client copy. Changing `JWT_SECRET` signs everyone out.
+- **No token revocation.** Tokens live 7 days; logout clears the cookie but a token copied earlier stays valid until it expires. Changing `JWT_SECRET` signs everyone out.
+- **`Authorization: Bearer` is still accepted** next to the cookie, for scripts and older clients. Bearer requests still need the CSRF header on writes. Drop the header path once nothing uses it.
+- **XSS can still act as the user** while the page is open (it can call the API with the cookie); it just can't take the token away.
 - **Uploads are public.** Anyone with a file's URL can load it (names are unguessable). Old files are never deleted.
 - **Rate limits are per process** (in-memory). Use a shared store if you run several instances; set `TRUST_PROXY` behind a proxy.
 - **HTTP only in dev.** Production must run behind HTTPS (then add HSTS and `upgrade-insecure-requests`).
