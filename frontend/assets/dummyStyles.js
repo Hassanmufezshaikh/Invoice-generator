@@ -1,17 +1,16 @@
-// src/assets/dummyStyles.js
 export const aiInvoiceModalStyles = {
-  overlay: "fixed inset-0 z-50 flex items-center justify-center p-4",
-  backdrop: "absolute inset-0 bg-black opacity-30",
-  modal: "relative max-w-3xl w-full bg-white rounded-2xl shadow-lg p-6 z-10",
-  title: "inline-flex items-center gap-2 py-2 pb-4 text-gray-700  transition-all duration-200 font-medium group",
-  description: "text-sm text-gray-500 mt-1",
-  closeButton: "text-gray-400 hover:text-gray-600",
-  label: "block text-xs font-medium text-gray-600 mb-2",
-  textarea: "w-full rounded-md border text-gray-500 border-gray-200 px-3 py-2 text-sm resize-vertical focus:ring-2 focus:ring-indigo-100",
-  error: "mt-3 text-sm text-rose-600",
-  actions: "mt-4 flex justify-end gap-3",
-  cancelButton: "px-4 py-2 rounded-md border text-sm",
-  generateButton: "px-4 py-2 rounded-md bg-indigo-600 text-white text-sm disabled:opacity-60"
+  overlay: "fixed inset-0 z-[70] flex items-end sm:items-center justify-center p-0 sm:p-4",
+  backdrop: "absolute inset-0 bg-ink/40",
+  modal: "pop-in relative w-full max-w-[600px] max-h-[92vh] overflow-y-auto bg-paper rounded-t-2xl sm:rounded-2xl shadow-lift p-6 sm:p-7",
+  title: "m-0 flex items-center gap-2 font-display font-extrabold text-2xl",
+  description: "m-0 mt-2 text-ink-soft max-w-[52ch]",
+  closeButton: "w-10 h-10 shrink-0 rounded-xl flex items-center justify-center text-ink-soft hover:text-ink hover:bg-desk",
+  textarea: "mt-5 w-full px-4 py-3 rounded-xl bg-paper border border-line text-[16px] leading-relaxed text-ink placeholder:text-ink-faint focus:border-ultra resize-y disabled:opacity-70",
+  starter: "text-left px-3.5 py-2.5 rounded-xl bg-desk text-[15px] text-ink hover:bg-ultra-soft border border-transparent hover:border-ultra/30",
+  error: "mt-4 px-4 py-3 rounded-xl bg-stamp-late-bg text-stamp-late-ink text-[15px]",
+  actions: "mt-6 flex items-center justify-end gap-2",
+  cancel: "min-h-[44px] px-4 rounded-xl font-bold text-ink-soft hover:text-ink hover:bg-desk",
+  generate: "inline-flex items-center gap-2 min-h-[44px] px-5 rounded-xl bg-ultra text-white font-bold shadow-press hover:bg-ultra-dark disabled:opacity-70 disabled:cursor-wait",
 };
 
 // src/assets/dummyStyles.js
@@ -117,163 +116,50 @@ export const aiReminderModalStyles = {
 // Add to src/assets/dummyStyles.js (after the existing styles)
 
 export const createInvoiceStyles = {
-  // Layout
-  pageContainer: "space-y-8 font-[pacifico]",
-  mainGrid: "grid lg:grid-cols-3 gap-8",
-  leftColumn: "lg:col-span-2 space-y-8",
-  rightColumn: "space-y-8",
-  
-  // Header
-  headerContainer: "flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4",
-  headerTitle: "text-3xl lg:text-4xl font-bold text-gray-900 tracking-tight",
-  headerSubtitle: "mt-2 text-lg text-gray-600 max-w-3xl",
-  headerButtonContainer: "flex items-center gap-3",
-  
-  // Cards/Sections
-cardContainer: "bg-white/80 backdrop-blur-xl rounded-2xl p-4 sm:p-6 md:p-8 border border-gray-200/60 shadow-sm w-full",
-
-cardSmallContainer: "bg-white/80 backdrop-blur-xl rounded-2xl p-3 sm:p-4 md:p-6 border border-gray-200/60 shadow-sm w-full",
-
-cardHeaderContainer: "flex flex-col sm:flex-row items-start sm:items-center gap-2 sm:gap-3 mb-4 sm:mb-6",
-
-
-cardHeaderWithButton: "flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-4 sm:mb-6",
-
-cardHeaderLeft: "flex items-center gap-2 sm:gap-3",
-
-cardIconContainer: "p-2 rounded-lg w-10 h-10 sm:w-11 sm:h-11 md:w-12 md:h-12 flex items-center justify-center",
-
-cardTitle: "text-xl sm:text-2xl font-semibold text-gray-900",
-
-cardSubtitle: "text-lg sm:text-xl font-semibold text-gray-900 mb-3 sm:mb-4",
-
-
-  
-  // Grid
-  gridCols1: "grid grid-cols-1  gap-6",
-  gridCols2: "grid grid-cols-1 md:grid-cols-2 gap-6",
-  gridCols3: "grid grid-cols-1 md:grid-cols-3 gap-6",
-  gridCols2Lg: "grid grid-cols-1 lg:grid-cols-2 gap-8",
-  gridColSpan2: "md:col-span-2 ",
-  
-  // Form Elements
-  label: "block text-sm font-medium text-gray-700 mb-2",
-  labelWithMargin: "block text-sm font-medium text-gray-700 mb-3",
-  input: "w-full rounded-xl border border-gray-300 px-4 py-3 bg-white/50 backdrop-blur-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all duration-200",
-  inputMedium: "w-full rounded-xl border border-gray-300 px-4 py-3 bg-white/50 backdrop-blur-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all duration-200 font-medium",
-  inputCenter: "w-full rounded-xl border border-gray-300 px-4 py-3 bg-white/50 backdrop-blur-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all duration-200 text-center font-medium",
-  textarea: "w-full rounded-xl border border-gray-300 px-4 py-3 bg-white/50 backdrop-blur-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all duration-200",
-  inputSmall: "w-full rounded-xl border text-gray-500 border-gray-300 px-4 py-3 bg-white/50 backdrop-blur-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all duration-200 text-sm",
-  
-  // Buttons
-  previewButton: "inline-flex items-center gap-2 px-6 py-3 rounded-xl border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 hover:border-gray-400 transition-all duration-200 font-medium shadow-sm",
-  saveButton: "inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-semibold hover:from-blue-700 hover:to-indigo-700 transform hover:scale-105 transition-all duration-200 shadow-lg disabled:opacity-50 disabled:cursor-not-allowed",
-  saveProfileButton: "inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-50 text-blue-700 hover:bg-blue-100 transition-all duration-200 text-sm font-medium",
-  addItemButton: "inline-flex items-center gap-2 px-6 py-3 rounded-xl border-2 border-dashed border-gray-300 text-gray-600 hover:border-gray-400 hover:text-gray-700 transition-all duration-200 font-medium w-full justify-center group",
-  
-  // Currency & Status
-  currencyContainer: "flex gap-3",
-  currencyButton: "flex items-center gap-3 px-4 py-3 rounded-xl border-2 transition-all duration-200 flex-1",
-  currencyButtonActive1: "border-green-500 bg-green-50 text-green-700 shadow-sm",
-  currencyButtonActive2: "border-blue-500 bg-blue-50 text-blue-700 shadow-sm",
-  currencyButtonInactive: "border-gray-200 bg-white text-gray-600 hover:border-gray-300",
-  statusContainer: "flex flex-wrap gap-2",
-  statusButton: "relative overflow-hidden rounded-full transition-all duration-200 ease-out",
-  statusButtonActive: "ring-2 ring-offset-2 ring-blue-500 transform scale-105",
-  statusButtonInactive: "opacity-80 hover:opacity-100 hover:scale-105",
-  statusDropdown: "mt-2 sm:hidden w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all duration-200",
-  currencyBadge: "text-sm text-gray-500 bg-gray-100 px-3 py-1 rounded-lg",
-  
-  // Desktop header (lg+)
-  itemsTableHeader:
-    "hidden lg:grid lg:grid-cols-12 gap-4 mb-4 px-2 text-sm font-medium text-gray-700 items-center min-w-0",
-
-  // Row: mobile-first grid; becomes 12 cols at sm and above
-  itemsTableRow:
-    "grid grid-cols-6 sm:grid-cols-12 lg:grid-cols-12 gap-4 items-center group hover:bg-gray-50 p-3 rounded-xl transition-all duration-200 min-w-0",
-
-  // Description input: truncate text on lg to avoid overflow
-  itemsInput:
-    "rounded-xl border border-gray-300 px-4 py-3 bg-white/50 backdrop-blur-sm focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all duration-200 w-full min-w-0 overflow-hidden truncate text-sm sm:text-base",
-
-  // Numeric inputs baseline styling (we keep them as text with inputMode for numeric keyboard)
-  itemsNumberInput:
-    "rounded-xl border border-gray-300 px-3 py-3 bg-white/50 backdrop-blur-sm focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all duration-200 text-right w-full min-w-0 overflow-x-auto whitespace-nowrap text-sm sm:text-base",
-
-  // Total: allow wrapping at break points (we add zero-width-space after commas to permit wraps)
-  itemsTotal:
-    "text-center font-medium text-gray-900 flex items-center justify-center min-w-0 max-w-full break-words text-left text-sm sm:text-base",
-
-  // Remove button: visible & tap-friendly
-  itemsRemoveButton:
-    "flex items-center justify-center p-2 rounded-lg text-rose-600 hover:bg-rose-50 transition-all duration-200 focus:outline-none",
-
-  // per-field label: shown below lg (stacked labels)
-  itemsFieldLabel: "block text-xs font-medium text-gray-600 mb-1",
-
-  
-  itemsListWrapper: "space-y-4",
-
-  itemRow: "min-w-0",
-
-  itemColDescription:
-    "col-span-6 sm:col-span-6 md:col-span-6 lg:col-span-3 min-w-0",
-
-  itemColQuantity:
-    "col-span-6 sm:col-span-2 md:col-span-2 lg:col-span-2 min-w-0",
-
-  itemColUnitPrice:
-    "col-span-6 sm:col-span-2 md:col-span-2 lg:col-span-3 min-w-0",
-
-  itemColTotal:
-    "col-span-6 sm:col-span-1 md:col-span-1 lg:col-span-3 min-w-0",
-
-  itemColRemove:
-    "col-span-6 sm:col-span-1 md:col-span-1 lg:col-span-1 flex justify-center min-w-0",
-  
-  // Upload Areas
-  uploadArea: "border-4 border-dashed border-gray-300 rounded-2xl p-6 transition-all duration-300 hover:border-gray-400 group",
-  uploadSmallArea: "border-4 border-dashed border-gray-300 rounded-2xl p-6 transition-all duration-300 hover:border-gray-400 group",
-  imagePreviewContainer: "text-center space-y-4",
-  logoPreview: "w-32 h-24 lg:w-28 lg:h-20  mx-auto  rounded-xl overflow-hidden flex items-center  justify-center ",
-  stampPreview: "w-24 h-20 mx-auto  rounded-xl overflow-hidden flex items-center justify-center bg-white",
-  signaturePreview: "w-24 h-16 mx-auto  rounded-xl overflow-hidden flex items-center justify-center bg-white",
-  buttonGroup: "flex lg:flex-col xl:flex-row  gap-2 justify-center",
-  changeButton: "inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 transition-all duration-200 cursor-pointer text-sm font-medium",
-  removeButton: "inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 transition-all duration-200 text-sm font-medium",
-  uploadIconContainer: "w-12 h-12 mx-auto rounded-full bg-gray-100 flex items-center justify-center text-gray-400",
-  uploadSmallIconContainer: "w-10 h-10 mx-auto rounded-full bg-gray-100 flex items-center justify-center text-gray-400",
-  uploadTextTitle: "text-sm font-medium text-gray-900",
-  uploadTextSubtitle: "text-xs text-gray-500 mt-1",
-  
-  // Summary & Tax
-  summaryRow: "flex items-center justify-between py-3 border-b border-gray-200",
-  summaryLabel: "text-sm font-medium text-gray-600",
-  summaryValue: "font-semibold text-gray-900",
-  taxRow: "flex items-center justify-between py-2",
-  totalRow: "flex items-center justify-between py-3 border-t border-gray-200",
-  totalLabel: "text-lg font-bold text-gray-900",
-  totalValue: "text-lg font-bold text-gray-900",
-  
-  // Animation
-  hoverScale: "group-hover:scale-105 transition-transform duration-300",
-  iconHover: "group-hover:scale-110 transition-transform"
+  header: "flex items-end justify-between gap-4 mb-6",
+  title: "m-0 font-display font-extrabold text-3xl sm:text-4xl tracking-[-0.01em] truncate",
+  subtitle: "m-0 mt-1.5 text-ink-soft",
+  aiNotice: "mb-6 flex gap-3 items-start px-4 py-3 rounded-xl bg-highlighter-soft text-ink",
+  layout: "grid gap-8 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] items-start",
+  paperColumn: "min-w-0",
+  paperCaption: "m-0 mb-2 text-sm font-bold text-ink-soft",
+  card: "paper p-5 sm:p-6",
+  cardTitle: "m-0 font-display font-bold text-xl",
+  summary: "flex items-center justify-between gap-3 cursor-pointer list-none [&::-webkit-details-marker]:hidden",
+  grid2: "mt-4 grid gap-4 sm:grid-cols-2",
+  grid3: "mt-4 grid gap-4 sm:grid-cols-3",
+  label: "block mb-1.5 text-[15px] font-bold",
+  input: "w-full min-h-[44px] px-3.5 rounded-xl bg-paper border border-line text-[16px] text-ink placeholder:text-ink-faint focus:border-ultra",
+  textarea: "w-full px-3.5 py-2.5 rounded-xl bg-paper border border-line text-[16px] text-ink placeholder:text-ink-faint focus:border-ultra resize-y",
+  segmented: "inline-flex gap-1 p-1 rounded-xl bg-desk",
+  segment: "min-h-[36px] px-3 rounded-lg text-sm font-bold",
+  segmentOn: "bg-paper text-ink shadow-soft",
+  segmentOff: "text-ink-soft hover:text-ink",
+  itemsHead: "mt-5 mb-1 grid grid-cols-[28px_minmax(0,1fr)_112px_120px_96px_36px] gap-2 px-1 text-sm font-bold text-ink-soft",
+  itemRow: "grid grid-cols-[28px_minmax(0,1fr)_36px] sm:grid-cols-[28px_minmax(0,1fr)_112px_120px_96px_36px] gap-2 items-center p-1 rounded-xl",
+  grip: "w-7 h-9 flex items-center justify-center rounded-lg text-ink-faint hover:text-ink hover:bg-desk cursor-grab active:cursor-grabbing",
+  descInput: "col-start-2 sm:col-auto",
+  stepper: "col-start-2 sm:col-auto flex items-center rounded-xl border border-line bg-paper h-[44px] overflow-hidden",
+  stepButton: "w-8 h-full flex items-center justify-center text-ink-soft hover:text-ink hover:bg-desk",
+  qtyInput: "w-full min-w-0 h-full text-center bg-transparent text-[16px] tabular outline-none",
+  priceWrap: "col-start-2 sm:col-auto relative flex items-center",
+  pricePrefix: "absolute left-3 text-ink-soft pointer-events-none",
+  priceSuffix: "absolute right-3 text-ink-soft pointer-events-none",
+  priceInput: "w-full min-h-[44px] pl-7 pr-3 rounded-xl bg-paper border border-line text-[16px] text-right tabular focus:border-ultra",
+  amount: "col-start-2 sm:col-auto text-right font-bold tabular",
+  removeButton: "row-start-1 col-start-3 sm:row-auto sm:col-auto w-9 h-9 flex items-center justify-center rounded-lg text-ink-faint hover:text-stamp-late-ink hover:bg-stamp-late-bg disabled:opacity-30 disabled:pointer-events-none",
+  addButton: "mt-3 inline-flex items-center gap-2 min-h-[40px] px-3 rounded-xl font-bold text-ultra hover:bg-ultra-soft",
+  taxRow: "mt-5 pt-4 border-t border-line flex items-center gap-3",
+  chip: "min-h-[30px] px-2.5 rounded-full bg-desk text-sm font-bold text-ink-soft hover:text-ink hover:bg-desk-deep",
+  imageBox: "h-20 rounded-xl border border-dashed border-line bg-desk/50 flex items-center justify-center p-2",
+  smallButton: "inline-flex items-center gap-1.5 min-h-[32px] px-2.5 rounded-lg text-sm font-bold text-ink-soft bg-desk hover:text-ink",
+  primaryButton: "inline-flex items-center justify-center gap-2 min-h-[44px] px-5 rounded-xl bg-ultra text-white font-bold shadow-press hover:bg-ultra-dark active:translate-y-[1px] active:shadow-none disabled:opacity-60 disabled:cursor-wait",
+  secondaryButton: "inline-flex items-center justify-center gap-2 min-h-[44px] px-4 rounded-xl bg-paper text-ink font-bold border border-line hover:border-ink-faint",
+  mobileBar: "no-print xl:hidden fixed bottom-0 inset-x-0 z-30 flex items-center gap-2 px-4 py-3 bg-paper/95 backdrop-blur border-t border-line shadow-lift",
 };
 
 // Icon colors for different sections
-export const createInvoiceIconColors = {
-  invoice: "bg-blue-100 text-blue-600",
-  billFrom: "bg-emerald-100 text-emerald-600",
-  billTo: "bg-purple-100 text-purple-600",
-  items: "bg-amber-100 text-amber-600"
-};
-
 // For any custom styles that don't fit the pattern
-export const createInvoiceCustomStyles = {
-  inputPlaceholder: "text-gray-500",
-  currencySymbol: "text-lg font-semibold"
-};
-
 export const appShellStyles = {
   root: "min-h-screen bg-desk text-ink flex",
   sidebar: "hidden lg:flex sticky top-0 h-screen shrink-0 flex-col px-4 py-4 border-r border-line bg-desk transition-[width] duration-300",
@@ -511,101 +397,33 @@ export const heroStyles = {
 // Add to src/assets/dummyStyles.js (after the existing styles)
 
 export const invoicePreviewStyles = {
-  // Layout
-  pageContainer: "min-h-screen p-6 bg-gradient-to-br from-gray-50 via-blue-50/30 to-indigo-50/20",
-  container: "max-w-6xl  mx-auto",
-  noPrint: "no-print",
-
-  // Header Actions
-  headerContainer: "flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 mb-6",
-  headerTitle: "text-3xl lg:text-4xl font-bold text-gray-900 tracking-tight",
-  headerSubtitle: "mt-2 text-lg text-gray-600",
-  headerInvoiceNumber: "font-semibold text-blue-600",
-  headerActions: "flex flex-wrap items-center gap-3",
-  sendReminderButton: "inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 hover:border-gray-400 transition-all duration-200 font-medium",
-  editInvoiceButton: "inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 hover:border-gray-400 transition-all duration-200 font-medium",
-  printButton: "inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-semibold hover:from-blue-700 hover:to-indigo-700 transform hover:scale-105 transition-all duration-200 shadow-lg",
-
-  // Invoice Preview Card
-  printArea: "print-preview-container",
-  printHeader: "print-preview-header",
-  companyInfo: "print-preview-company-info",
-  logo: "print-preview-logo",
-  invoiceFromLabel: "text-xs font-medium text-gray-500 uppercase tracking-wider mb-1",
-  companyName: "text-xl font-bold text-gray-900 mb-2",
-  companyAddress: "text-sm text-gray-600 print-preview-address mb-1",
-  companyContact: "flex flex-wrap gap-4 text-sm text-gray-600",
-  invoiceInfo: "print-preview-invoice-info",
-  invoiceTitle: "text-2xl font-bold text-gray-900 mb-2",
-  invoiceNumber: "text-lg text-gray-600 mb-4",
-  invoiceDetails: "space-y-2 text-sm",
-  invoiceDetailRow: "flex justify-between gap-6",
-  invoiceDetailLabel: "text-gray-600 font-medium",
-  invoiceDetailValue: "font-semibold text-gray-900",
-
-  // Status Colors
-  statusPaid: "text-green-600",
-  statusUnpaid: "text-amber-600",
-  statusOverdue: "text-red-600",
-  statusDraft: "text-gray-600",
-
-  // Sections
-  section: "print-preview-section",
-  flexContainer: "print-preview-flex",
-  billToLabel: "text-xs font-medium text-gray-500 uppercase tracking-wider mb-2",
-  clientName: "font-semibold text-gray-900 text-lg",
-  clientDetails: "space-y-1",
-  clientText: "text-sm text-gray-600",
-  paymentDetailsLabel: "text-xs font-medium text-gray-500 uppercase tracking-wider mb-2",
-  paymentDetails: "space-y-2 text-sm",
-  paymentDetailRow: "flex justify-between",
-  paymentDetailLabel: "text-gray-600",
-  paymentDetailValue: "font-medium text-gray-900",
-
-  // Table
-  table: "print-preview-table",
-  tableHeader: "text-xs font-medium text-gray-500 uppercase tracking-wider",
-  tableCell: "font-medium",
-  tableCellRight: "text-right",
-  tableCellBold: "font-semibold",
-
-  // Notes
-  notesLabel: "text-sm font-medium text-gray-700 mb-2",
-  notesContent: "text-sm text-gray-600 bg-gray-50 p-3 rounded border",
-
-  // Signature & Stamp
-  signatureLabel: "text-sm font-medium text-gray-700 mb-3",
-  signatureContainer: "text-center",
-  signatureImage: "print-preview-signature mx-auto",
-  signatureName: "font-semibold border-t border-gray-300 pt-1",
-  signatureTitle: "text-xs text-gray-500 mt-1",
-  stampLabel: "text-sm font-medium text-gray-700 mb-3",
-  stampContainer: "text-center",
-  stampImage: "print-preview-stamp mx-auto",
-  placeholderContainer: "h-16 flex items-center justify-center text-sm text-gray-400 border border-dashed border-gray-300 rounded",
-
-  // Totals
-  totalsContainer: "print-preview-totals",
-  totalsRow: "flex justify-between",
-  totalsLabel: "text-sm font-medium text-gray-700",
-  totalsValue: "text-sm font-medium text-gray-900",
-  totalDivider: "border-t border-gray-300 my-2 pt-2",
-  totalAmountLabel: "text-lg font-bold text-gray-900",
-  totalAmountValue: "text-lg font-bold text-gray-900",
-
-  // Footer
-  footer: "print-preview-section border-t border-gray-300 pt-4",
-  footerText: "text-center text-sm text-gray-500",
-  footerSubText: "text-center text-xs text-gray-400 mt-2",
-
-  // Empty State
-  emptyStateContainer: "max-w-4xl mx-auto",
-  emptyStateCard: "bg-white/80 backdrop-blur-xl rounded-2xl p-8 border border-gray-200/60 shadow-sm text-center",
-  emptyStateIconContainer: "w-16 h-16 mx-auto bg-rose-100 rounded-full flex items-center justify-center text-rose-600 mb-4",
-  emptyStateIcon: "w-8 h-8",
-  emptyStateTitle: "text-xl font-semibold text-gray-900",
-  emptyStateMessage: "text-gray-600 mt-2 max-w-md mx-auto",
-  emptyStateButton: "inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-semibold hover:from-blue-700 hover:to-indigo-700 transition-all duration-200 shadow-lg"
+  topBar: "mb-3",
+  backLink: "inline-flex items-center gap-1.5 min-h-[36px] px-2 -ml-2 rounded-lg font-bold text-ink-soft hover:text-ink hover:bg-paper",
+  header: "flex flex-wrap items-end justify-between gap-4 mb-6",
+  title: "m-0 font-display font-extrabold text-3xl sm:text-4xl tracking-[-0.01em] tabular",
+  subtitle: "m-0 mt-1.5 text-ink-soft",
+  dueText: "font-bold",
+  due_paid: "text-stamp-paid-ink",
+  due_late: "text-stamp-late-ink",
+  due_soon: "text-stamp-soon-ink",
+  due_later: "text-ink",
+  a4: "w-full max-w-[794px]",
+  letter: "w-full max-w-[816px]",
+  panel: "paper p-5",
+  panelTitle: "m-0 font-display font-bold text-lg",
+  segmented: "inline-flex gap-1 p-1 rounded-xl bg-desk",
+  segment: "min-h-[32px] px-3 rounded-lg text-sm font-bold",
+  segmentOn: "bg-paper text-ink shadow-soft",
+  segmentOff: "text-ink-soft hover:text-ink",
+  historyItem: "relative pl-6 pb-4 last:pb-0 border-l-2 border-line ml-1.5 last:border-transparent",
+  historyDot: "absolute -left-[7px] top-1 w-3 h-3 rounded-full ring-4 ring-paper bg-ink-faint",
+  dot_paid: "bg-stamp-paid",
+  dot_overdue: "bg-stamp-late",
+  dot_unpaid: "bg-stamp-soon",
+  dot_draft: "bg-ink-faint",
+  primaryButton: "inline-flex items-center justify-center gap-2 min-h-[44px] px-4 rounded-xl bg-ultra text-white font-bold shadow-press hover:bg-ultra-dark active:translate-y-[1px] active:shadow-none",
+  secondaryButton: "inline-flex items-center justify-center gap-2 min-h-[44px] px-4 rounded-xl bg-paper text-ink font-bold border border-line hover:border-ink-faint disabled:opacity-60",
+  paidButton: "inline-flex items-center justify-center gap-2 min-h-[44px] px-4 rounded-xl bg-stamp-paid text-white font-bold shadow-press hover:bg-stamp-paid-ink active:translate-y-[1px] active:shadow-none disabled:opacity-60",
 };
 export const pricingStyles = {
   section: "px-4 sm:px-6 py-16 lg:py-24 bg-desk-deep",
@@ -624,40 +442,6 @@ export const pricingStyles = {
 };
 
 // Add to src/assets/dummyStyles.js (after the existing styles)
-
-export const authStyles = {
-  // Layout
-  pageContainer: "min-h-screen bg-white text-gray-800 antialiased",
-  authContainer: "flex items-center justify-center py-24 px-6",
-  authCard: "w-full max-w-md bg-white rounded-2xl shadow-lg border border-gray-100 p-8",
-  
-  // Header
-  authTitle: "text-2xl font-semibold mb-1",
-  authSubtitle: "text-sm text-gray-500 mb-6",
-  
-  // Error Message
-  errorContainer: "mb-4 text-sm text-red-700 bg-red-50 border border-red-100 p-3 rounded",
-  
-  // Form
-  form: "space-y-4",
-  formField: "block text-sm font-medium text-gray-700 mb-2",
-  input: "w-full rounded-md border border-gray-200 px-3 py-2 outline-none focus:ring-2 focus:ring-indigo-200",
-  passwordContainer: "relative",
-  passwordInput: "w-full rounded-md border border-gray-200 px-3 py-2 pr-10 outline-none focus:ring-2 focus:ring-indigo-200",
-  passwordToggle: "absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-md text-gray-500 hover:text-gray-700 focus:outline-none",
-  
-  // Button
-  submitButton: "w-full inline-flex justify-center items-center px-4 py-2 rounded-md bg-indigo-600 text-white font-medium hover:bg-indigo-700 transition",
-  submitButtonDisabled: "disabled:opacity-50 disabled:cursor-not-allowed",
-  
-  // Footer Link
-  footerContainer: "mt-6 text-center text-sm text-gray-600",
-  footerLink: "text-indigo-600 hover:underline",
-  
-  // Icons
-  eyeIcon: "w-5 h-5",
-  eyeOffIcon: "w-5 h-5"
-};
 
 export const navbarStyles = {
   header: "sticky top-0 z-40 bg-desk/90 backdrop-blur border-b border-line",
@@ -751,4 +535,36 @@ export const footerStyles = {
   footer: "border-t border-line bg-desk",
   container: "max-w-[1200px] mx-auto px-4 sm:px-6 py-8 flex flex-col sm:flex-row items-center justify-between gap-3",
   link: "px-3 py-2 rounded-lg text-sm font-bold text-ink-soft hover:text-ink hover:bg-paper",
+};
+
+export const invoicePaperStyles = {
+  sheet: "paper relative overflow-hidden text-ink",
+  sheetFull: "px-6 sm:px-12 pt-10 pb-8 text-[15px]",
+  sheetCompact: "px-6 sm:px-8 pt-8 pb-6 text-[13px]",
+  accentBar: "absolute inset-x-0 top-0 h-2",
+  header: "flex justify-between items-start gap-6",
+  logo: "w-14 h-14 object-contain rounded-lg shrink-0",
+  logoFallback: "w-12 h-12 rounded-lg shrink-0 flex items-center justify-center text-white font-display font-extrabold text-xl",
+  fromName: "m-0 font-bold text-[1.1em]",
+  small: "m-0 mt-0.5 text-ink-soft text-[0.92em] leading-snug break-words",
+  placeholder: "text-ink-faint font-normal",
+  title: "m-0 font-display font-extrabold text-[2.2em] leading-none tracking-[-0.01em]",
+  metaGrid: "mt-8 grid grid-cols-[1fr_auto] gap-6",
+  label: "m-0 text-[0.8em] font-bold text-ink-soft",
+  clientName: "m-0 mt-1 font-bold text-[1.05em]",
+  dates: "m-0 grid grid-cols-2 gap-x-6 gap-y-1 text-right",
+  dateValue: "m-0 mt-1 font-bold tabular",
+  table: "mt-8 w-full border-collapse",
+  headRow: "border-b-2 text-[0.85em] text-ink-soft",
+  row: "border-b border-line align-top",
+  cell: "py-2.5",
+  bottomGrid: "mt-6 grid sm:grid-cols-[1fr_minmax(200px,40%)] gap-6 items-start",
+  totals: "m-0 flex flex-col gap-1.5",
+  totalRow: "flex justify-between gap-4 text-ink-soft",
+  grandRow: "flex justify-between gap-4 mt-2 pt-3 border-t-2 border-ink font-display font-extrabold text-[1.5em]",
+  footer: "mt-10 grid grid-cols-[1fr_auto_auto] items-end gap-6",
+  signature: "h-12 max-w-[180px] object-contain",
+  companyStamp: "w-20 h-20 object-contain opacity-90",
+  stampZone: "relative w-[150px] h-[96px] flex items-center justify-center",
+  thanks: "m-0 mt-6 text-center text-ink-faint text-[0.85em]",
 };

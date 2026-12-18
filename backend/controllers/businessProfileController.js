@@ -2,6 +2,12 @@ import mongoose from "mongoose";
 import BusinessProfile from "../models/businessProfileModel.js";
 import { cleanString, safeImageUrl } from "../middleware/security.js";
 
+// Only a plain #RRGGBB colour is stored; anything else becomes "" (no accent).
+function cleanBrandColor(value) {
+  const s = typeof value === "string" ? value.trim() : "";
+  return /^#[0-9a-fA-F]{6}$/.test(s) ? s.toUpperCase() : "";
+}
+
 const API_BASE = 'http://localhost:4000';
 
 function cleanTaxPercent(value) {
@@ -55,6 +61,7 @@ export async function createBusinessProfile(req,res) {
       signatureOwnerTitle: cleanString(body.signatureOwnerTitle, "", 200),
       defaultTaxPercent:
         body.defaultTaxPercent !== undefined ? cleanTaxPercent(body.defaultTaxPercent) : 0,
+      brandColor: cleanBrandColor(body.brandColor),
     });
 
     const saved = await profile.save();
@@ -121,6 +128,7 @@ export async function updateBusinessProfile(req,res){
     if (body.signatureOwnerName !== undefined) update.signatureOwnerName = cleanString(body.signatureOwnerName, "", 200);
     if (body.signatureOwnerTitle !== undefined) update.signatureOwnerTitle = cleanString(body.signatureOwnerTitle, "", 200);
     if (body.defaultTaxPercent !== undefined) update.defaultTaxPercent = cleanTaxPercent(body.defaultTaxPercent);
+    if (body.brandColor !== undefined) update.brandColor = cleanBrandColor(body.brandColor);
 
     const updated = await BusinessProfile.findByIdAndUpdate(existing._id,{ $set: update },{
    new: true,

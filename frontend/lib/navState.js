@@ -3,6 +3,9 @@
 // via router state now stash it here, keyed by the id used in the destination URL,
 // and the destination page reads it once (falling back to a server fetch otherwise).
 const PREFIX = "navstate:";
+// The first read is cached for a moment so React's double-invoked effects in
+// development (and a re-render right after) see the same value.
+const recent = new Map();
 
 export function setNavState(id, data) {
   if (!id) return;
@@ -15,11 +18,15 @@ export function setNavState(id, data) {
 
 export function getNavState(id) {
   if (!id) return null;
+  if (recent.has(id)) return recent.get(id);
   try {
     const raw = sessionStorage.getItem(`${PREFIX}${id}`);
     if (!raw) return null;
     sessionStorage.removeItem(`${PREFIX}${id}`);
-    return JSON.parse(raw);
+    const data = JSON.parse(raw);
+    recent.set(id, data);
+    setTimeout(() => recent.delete(id), 1500);
+    return data;
   } catch {
     return null;
   }

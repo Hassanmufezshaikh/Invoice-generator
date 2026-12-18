@@ -24,6 +24,9 @@ const businessProfileSchema = new mongoose.Schema({
 
     defaultTaxPercent: {type: Number , required:false, default: 0}, // US sales tax varies by state
 
+    // Accent colour for the invoice paper, sampled from the logo in the browser ("#RRGGBB" or "").
+    brandColor: {type: String, required: false, default: ""},
+
 },{
     timestamps:true
 });
