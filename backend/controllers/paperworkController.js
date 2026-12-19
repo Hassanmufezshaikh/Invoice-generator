@@ -101,7 +101,7 @@ async function cleanRentReceipt(input) {
     propertyAddress: cleanString(input.propertyAddress, "", 1000),
     monthlyRent: cleanMoney(input.monthlyRent),
     startMonth: cleanMonth(input.startMonth),
-    months: cleanInt(input.months, 1, 12, 1),
+    months: Math.min(Math.max(cleanInt(input.months, 1, 1000, 1), 1), 12),
     paymentMode: ["cash", "upi", "bank", "cheque"].includes(input.paymentMode) ? input.paymentMode : "upi",
     paymentDay: cleanInt(input.paymentDay, 1, 28, 1),
     notes: cleanString(input.notes, "", 2000),

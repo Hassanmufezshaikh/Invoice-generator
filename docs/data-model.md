@@ -6,6 +6,21 @@ Three Mongoose models in `backend/models/`. Every user-owned document has `owner
 
 `name`, `email` (unique, lowercased), `passwordHash` (bcrypt, 10 rounds), `plan` (`free \| pro`, default `free`), `recoveryInvoices` (invoice `_id` strings whose recovery pack is unlocked). Only `{id, name, email, createdAt, plan, recoveryUsed}` is sent to the client (`publicUser`); `plan` there is the effective plan (`PRO_EMAILS` counts).
 
+## Setting
+
+One document per `key`. `key: "modules"` holds `value: {getPaid, paperwork}` (booleans) and `updatedBy` (admin email). Missing names fall back to the defaults in `backend/lib/modules.js`.
+
+## Paperwork kit (`models/paperworkModels.js`)
+
+All owner-scoped like invoices; numbers are unique per owner.
+
+| Model | Fields | Notes |
+|---|---|---|
+| `Quote` | `quoteNumber` (`QT-…`), `issueDate`, `validUntil`, `from*`, `client` (same shape as the invoice), `items`, `currency` (default INR), `taxPercent`, `subtotal`/`tax`/`total` (server-computed), `notes`, `brandColor`, `status` (`draft sent accepted declined converted`), `invoiceNumber` | `converted` and `invoiceNumber` are set only by `/convert` |
+| `RentReceipt` | `receiptNumber` (`RR-…`), `tenantName`, `landlordName`, `landlordPan`, `landlordAddress`, `propertyAddress`, `monthlyRent`, `startMonth` (`YYYY-MM`), `months` (1–12), `paymentMode` (`cash upi bank cheque`), `paymentDay` (1–28), `signatureDataUrl` (image data URL, ≤ ~300 KB), `notes` | one record = a set of monthly receipts |
+| `Employee` | `name`, `employeeCode`, `designation`, `department`, `email`, `pan`, `uan`, `dateOfJoining`, `bankName`, `accountLast4`, `earnings[]`, `deductions[]` (`{label, amount}`), `active` | only the last 4 account digits are ever stored |
+| `SalarySlip` | `slipNumber` (`SS-…`), `employeeId`, `employee` (snapshot of the employee's details), `month`, `paidDays`, `lopDays`, `earnings[]`, `deductions[]`, `gross`/`totalDeductions`/`netPay` (server-computed), `notes` | unique per owner + employee + month |
+
 ## Waitlist
 
 `email` (lowercased), `feature` (`recovery_pack \| pro`), `source` (where they signed up: `panel`, `document`, `calculator`, `pricing_…`), timestamps. Unique on `{email, feature}`.
@@ -26,6 +41,7 @@ Three Mongoose models in `backend/models/`. Every user-owned document has `owner
 | `logoDataUrl`, `stampDataUrl`, `signatureDataUrl` | String URL or null | despite the name, these hold URLs, not base64 |
 | `signatureName`, `signatureTitle` | String | |
 | `notes` | String | shown at the foot of the paper |
+| `brandColor` | String, `""` | `#RRGGBB` accent for this invoice; `""` uses the profile's brand colour (`paperData`). Anything else is dropped |
 | `statusHistory[]` | `{status, at}` | written by the server only: one entry on create, one per status change. Shown as the preview's timeline |
 | `reminderLog[]` | `{stage, channel, at}`, `_id: false` | written by the server only, through `POST /:id/reminders`; create and update ignore it. Last 200 kept. Feeds the reminder timeline and the filing pack's evidence log |
 

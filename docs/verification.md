@@ -50,6 +50,16 @@ curl -s -b $JAR -X POST $API/api/recovery/start -H "$CSRF" -H "Content-Type: app
 curl -s -X POST $API/api/waitlist -H "$CSRF" -H "Content-Type: application/json" -d '{"email":"a@example.test","feature":"pro"}'   # 200; repeat → 200; 6th call in an hour → 429
 ```
 
+### Modules and paperwork
+
+Start the backend with `ADMIN_EMAILS=<a test account>` (and optionally `PRO_EMAILS`). Then:
+
+- `GET /api/modules` → defaults `{getPaid: true, paperwork: false}`; `/api/paperwork/quotes` → 404 while off.
+- `PUT /api/admin/modules` as a non-admin → 404; bad body → 400; as admin `{"paperwork":true}` → 200.
+- Create a quote (totals come from the server, client `total`/`status: converted` ignored), convert it (draft invoice with the same total and `brandColor`; a second convert returns the same number), another user → 404.
+- Free account: a 3rd employee → 402; batch slips → 402. Pro: batch creates one slip per employee, a repeat creates 0. A second slip for the same employee and month → 409.
+- Switch `paperwork` off again → 404, on again → the data is still there. **Put the switches back** when you're done: they live in the shared database.
+
 The waitlist limit is in memory: restart the backend to reset it before testing the waitlist in the browser.
 
 ## 3. Frontend
