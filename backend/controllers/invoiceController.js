@@ -13,7 +13,7 @@ const MAX_ITEMS = 500;
 
 const CURRENCIES = ["USD", "EUR", "INR"];
 // Unknown or missing currencies become `fallback`.
-function cleanCurrency(value, fallback = "USD") {
+export function cleanCurrency(value, fallback = "USD") {
   const s = cleanString(value, "", 10).toUpperCase();
   return CURRENCIES.includes(s) ? s : fallback;
 }
@@ -25,7 +25,7 @@ const REMINDER_CHANNELS = ["whatsapp", "email", "copy", "print"];
 const MAX_REMINDERS = 200;
 
 // Tax is a percentage: keep it a finite number between 0 and 100.
-function cleanTaxPercent(value, fallback = 0) {
+export function cleanTaxPercent(value, fallback = 0) {
   const n = Number(value);
   if (!Number.isFinite(n)) return fallback;
   return Math.min(Math.max(n, 0), 100);
@@ -45,7 +45,7 @@ function firstDefined(...values) {
   return values.find((v) => v !== undefined);
 }
 
-function computeTotals(items = [], taxPercent = 0) {
+export function computeTotals(items = [], taxPercent = 0) {
   const safe = Array.isArray(items) ? items.filter(Boolean) : [];
   const subtotal = safe.reduce(
     (sum, item) =>
@@ -72,7 +72,7 @@ function parseItemField(val) {
   return [];
 }
 
-function isObjectIdString(val) {
+export function isObjectIdString(val) {
   return typeof val === "string" && /^[0-9a-fA-F]{24}$/.test(val);
 }
 
@@ -103,7 +103,7 @@ function uploadedFilesToUrls(req) {
   return urls;
 }
 
-function sanitizeItems(rawItems) {
+export function sanitizeItems(rawItems) {
   const items = Array.isArray(rawItems) ? rawItems.slice(0, MAX_ITEMS) : [];
 
   return items
@@ -124,7 +124,7 @@ function sanitizeItems(rawItems) {
     }));
 }
 
-function normalizeClient(clientValue) {
+export function normalizeClient(clientValue) {
   if (typeof clientValue === "string" && clientValue.trim()) {
     return {
       name: cleanString(clientValue, "", 200),
@@ -155,7 +155,7 @@ function normalizeClient(clientValue) {
   };
 }
 
-async function generateUniqueInvoiceNumber(attempts = 8) {
+export async function generateUniqueInvoiceNumber(attempts = 8) {
   for (let i = 0; i < attempts; i++) {
     const ts = Date.now().toString();
     const suffix = Math.floor(Math.random() * 900000)

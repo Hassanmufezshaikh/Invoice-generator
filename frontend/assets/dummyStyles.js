@@ -405,3 +405,18 @@ export const getPaidStyles = {
   input: "w-full min-h-[40px] px-3 rounded-xl border border-line bg-paper focus:outline-none focus:border-ultra",
   label: "block mb-1 text-sm font-bold",
 };
+
+export const adminStyles = {
+  header: "mb-6",
+  title: "m-0 font-display font-extrabold text-3xl sm:text-4xl tracking-[-0.01em]",
+  subtitle: "m-0 mt-1.5 text-ink-soft max-w-[60ch]",
+  row: "flex items-center justify-between gap-4 px-3 py-4 border-b border-line last:border-0",
+  rowTitle: "m-0 font-bold",
+  rowSub: "m-0 mt-0.5 text-sm text-ink-soft",
+  switch: "relative shrink-0 w-12 h-7 rounded-full transition-colors disabled:opacity-60",
+  switchOn: "bg-stamp-paid",
+  switchOff: "bg-line",
+  knob: "absolute top-1 left-1 w-5 h-5 rounded-full bg-white shadow-soft transition-transform",
+  knobOn: "translate-x-5",
+  note: "m-0 mt-3 text-sm text-ink-soft",
+};

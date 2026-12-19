@@ -9,6 +9,10 @@ import {
   FilePlus2,
   Building2,
   BellRing,
+  ClipboardList,
+  Receipt,
+  Wallet,
+  ShieldCheck,
   LogOut,
   PanelLeftClose,
   PanelLeftOpen,
@@ -22,14 +26,30 @@ import Boop from "@/components/fx/Boop";
 import SoundToggle from "@/components/fx/SoundToggle";
 import CommandPalette from "@/components/CommandPalette";
 import { useStoredFlag } from "@/lib/storedFlag";
+import { useModules } from "@/lib/modules";
 
 const NAV = [
   { to: "/app/dashboard", label: "Dashboard", Icon: LayoutDashboard, boop: { rotate: -8 } },
   { to: "/app/invoices", label: "Invoices", Icon: FileText, boop: { y: -2 } },
-  { to: "/app/get-paid", label: "Get paid", Icon: BellRing, boop: { rotate: -12 } },
+  { to: "/app/get-paid", label: "Get paid", Icon: BellRing, boop: { rotate: -12 }, module: "getPaid" },
   { to: "/app/create-invoice", label: "New invoice", Icon: FilePlus2, boop: { rotate: 12 } },
+  { to: "/app/quotes", label: "Quotations", Icon: ClipboardList, boop: { y: -2 }, module: "paperwork" },
+  { to: "/app/rent-receipts", label: "Rent receipts", Icon: Receipt, boop: { rotate: -8 }, module: "paperwork" },
+  { to: "/app/salary-slips", label: "Salary slips", Icon: Wallet, boop: { rotate: 8 }, module: "paperwork" },
   { to: "/app/business", label: "Business profile", Icon: Building2, boop: { y: -2 } },
+  { to: "/app/admin", label: "Admin", Icon: ShieldCheck, boop: { y: -2 }, admin: true },
 ];
+
+// Links of switched-off modules (and Admin, for non-admins) are left out.
+function useNav() {
+  const { modules } = useModules();
+  const { user } = useAuth();
+  return NAV.filter((item) => {
+    if (item.admin) return Boolean(user?.isAdmin);
+    if (item.module) return Boolean(modules?.[item.module]);
+    return true;
+  });
+}
 
 function isLinkActive(pathname, to) {
   if (to === "/app/create-invoice") return pathname === to || pathname === "/app/invoices/new";
@@ -38,9 +58,10 @@ function isLinkActive(pathname, to) {
 }
 
 function NavLinks({ pathname, compact = false, onNavigate }) {
+  const nav = useNav();
   return (
     <nav className="flex flex-col gap-1" aria-label="Main">
-      {NAV.map(({ to, label, Icon, boop }) => {
+      {nav.map(({ to, label, Icon, boop }) => {
         const active = isLinkActive(pathname, to);
         return (
           <Link

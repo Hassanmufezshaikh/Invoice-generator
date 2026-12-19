@@ -3,6 +3,8 @@
 // PRO_EMAILS (comma-separated, for testers and early customers).
 
 export const FREE_RECOVERY_PACKS = 1;
+// Paperwork kit: saved employees a free account may keep (Pro: no limit).
+export const FREE_EMPLOYEES = 2;
 
 const PRO_EMAILS = new Set(
   String(process.env.PRO_EMAILS || "")

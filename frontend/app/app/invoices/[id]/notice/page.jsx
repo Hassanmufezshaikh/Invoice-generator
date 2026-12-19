@@ -1,5 +1,10 @@
 import DemandNotice from "@/components/DemandNotice";
+import ModuleGate from "@/components/ModuleGate";
 
 export default function DemandNoticePage() {
-  return <DemandNotice />;
+  return (
+    <ModuleGate module="getPaid">
+      <DemandNotice />
+    </ModuleGate>
+  );
 }

@@ -1,5 +1,10 @@
 import SamadhaanPack from "@/components/SamadhaanPack";
+import ModuleGate from "@/components/ModuleGate";
 
 export default function SamadhaanPackPage() {
-  return <SamadhaanPack />;
+  return (
+    <ModuleGate module="getPaid">
+      <SamadhaanPack />
+    </ModuleGate>
+  );
 }

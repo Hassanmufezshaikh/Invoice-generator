@@ -11,6 +11,8 @@ import businessProfileRouter from "./routes/businessProfileRouter.js";
 import aiInvoiceRouter from "./routes/aiInvoiceRouter.js";
 import recoveryRouter from "./routes/recoveryRouter.js";
 import waitlistRouter from "./routes/waitlistRouter.js";
+import paperworkRouter from "./routes/paperworkRouter.js";
+import { moduleRouter, adminRouter } from "./routes/moduleRouter.js";
 import { apiLimiter, csrfProtection, ALLOWED_ORIGIN } from "./middleware/security.js";
 
 const app = express();
@@ -43,6 +45,8 @@ app.use(
 // Invoices may carry base64 logo/stamp/signature images, so they get a large
 // body limit; every other route gets a small one.
 app.use("/api/invoices", express.json({ limit: "20mb" }));
+// Rent receipts may carry a small signature image (data URL).
+app.use("/api/paperwork", express.json({ limit: "1mb" }));
 app.use(express.json({ limit: "100kb" }));
 app.use(express.urlencoded({ limit: "100kb", extended: false }));
 
@@ -70,6 +74,9 @@ app.use("/api/businessProfile", businessProfileRouter);
 app.use("/api/ai", aiInvoiceRouter);
 app.use("/api/recovery", recoveryRouter);
 app.use("/api/waitlist", waitlistRouter);
+app.use("/api/modules", moduleRouter);
+app.use("/api/admin", adminRouter);
+app.use("/api/paperwork", paperworkRouter);
 
 app.get("/", (req, res) => {
   res.send("API WORKING");

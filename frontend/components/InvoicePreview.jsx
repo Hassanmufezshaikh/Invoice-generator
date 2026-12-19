@@ -10,6 +10,7 @@ import { addDaysISO, dueInfo, formatDate, isOutstanding, todayISO } from "@/lib/
 import { normalizeClient, paperData, useBusinessProfile } from "@/lib/invoice";
 import { newInvoiceMail } from "@/lib/reminders";
 import GetPaidPanel from "@/components/GetPaidPanel";
+import { useModules } from "@/lib/modules";
 import { useToast } from "@/components/fx/Toaster";
 import { invoicePath, useInvoiceActions } from "@/lib/useInvoiceActions";
 import InvoicePaper from "@/components/paper/InvoicePaper";
@@ -36,6 +37,7 @@ export default function InvoicePreview() {
   const toast = useToast();
   const { setStatus } = useInvoiceActions();
   const { profile } = useBusinessProfile();
+  const { isOn } = useModules();
 
   const [invoice, setInvoice] = useState(null);
   const [state, setState] = useState("loading"); // loading | ready | missing
@@ -207,7 +209,7 @@ export default function InvoicePreview() {
         </div>
 
         <aside className="no-print grid gap-6 sm:grid-cols-2 xl:grid-cols-1 items-start">
-          {saved && isOutstanding(invoice) && (
+          {saved && isOutstanding(invoice) && isOn("getPaid") && (
             <GetPaidPanel invoice={invoice} data={data} profile={profile} onChange={(updated) => setInvoice((inv) => ({ ...inv, ...updated }))} />
           )}
           <section className={s.panel} aria-labelledby="send-title">
