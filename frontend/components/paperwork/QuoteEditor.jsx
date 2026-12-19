@@ -9,6 +9,7 @@ import { pw, usePaperDoc } from "@/lib/paperwork";
 import { useToast } from "@/components/fx/Toaster";
 import InvoicePaper from "@/components/paper/InvoicePaper";
 import { Field, Missing, PageHeader } from "@/components/paperwork/common";
+import AccentPicker from "@/components/AccentPicker";
 import { createInvoiceStyles as f } from "@/assets/dummyStyles";
 
 const DECIMAL = /^\d*\.?\d{0,2}$/;
@@ -25,6 +26,7 @@ function blank(profile) {
     issueDate: today,
     validUntil: addDaysISO(today, 15),
     notes: "",
+    brandColor: "",
   };
 }
 
@@ -75,6 +77,7 @@ export default function QuoteEditor() {
       issueDate: q.issueDate,
       validUntil: q.validUntil,
       notes: q.notes,
+      brandColor: q.brandColor || "",
       ...(doc ? {} : { fromBusinessName: p.businessName, fromEmail: p.email, fromAddress: p.address, fromPhone: p.phone, fromTaxId: p.taxId }),
     };
     const r = await pw.save("quotes", doc?.quoteNumber, body);
@@ -162,6 +165,10 @@ export default function QuoteEditor() {
                 <textarea id="q-notes" rows={3} value={q.notes} onChange={(e) => set({ notes: e.target.value })} className={f.textarea} />
               </Field>
             </div>
+          </section>
+
+          <section className={f.card} aria-label="Look">
+            <AccentPicker id="q-accent" value={q.brandColor || ""} profileColor={profile?.brandColor || ""} onChange={(c) => set({ brandColor: c })} />
           </section>
         </div>
 

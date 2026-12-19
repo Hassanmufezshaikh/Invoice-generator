@@ -121,7 +121,7 @@ export function paperData(invoice, profile) {
     signature: resolveImageUrl(inv.signatureDataUrl ?? inv.signatureUrl ?? p.signatureUrl),
     signatureName: inv.signatureName || p.signatureName || "",
     signatureTitle: inv.signatureTitle || p.signatureTitle || "",
-    brandColor: p.brandColor || "",
+    brandColor: inv.brandColor || p.brandColor || "",
   };
 }
 

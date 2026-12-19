@@ -21,6 +21,7 @@ import { play } from "@/lib/sound";
 import { useToast } from "@/components/fx/Toaster";
 import InvoicePaper from "@/components/paper/InvoicePaper";
 import ClientNameInput from "@/components/ClientNameInput";
+import AccentPicker from "@/components/AccentPicker";
 import { createInvoiceStyles as s } from "@/assets/dummyStyles";
 
 /* ---------- local fallback storage (used when the server can't be reached) ---------- */
@@ -72,6 +73,7 @@ function buildDefaultInvoice() {
     signatureTitle: "",
     taxPercent: undefined, // unset, so the business profile default can fill it
     notes: "",
+    brandColor: "", // "" = the profile's brand colour
   };
 }
 
@@ -368,6 +370,7 @@ export default function CreateInvoice() {
       signatureName: invoice.signatureName || "",
       signatureTitle: invoice.signatureTitle || "",
       notes: invoice.notes || "",
+      brandColor: invoice.brandColor || "",
       localId: invoice.id,
     };
     if (invoice.invoiceNumber && String(invoice.invoiceNumber).trim()) prepared.invoiceNumber = String(invoice.invoiceNumber).trim();
@@ -698,6 +701,11 @@ export default function CreateInvoice() {
               <label className={s.label} htmlFor="notes">Notes for the client</label>
               <textarea id="notes" rows={2} value={invoice.notes || ""} onChange={(e) => setField("notes", e.target.value)} placeholder="Payment details, thanks, anything else" className={`${s.textarea} ${aiClass("notes")}`} />
             </div>
+          </section>
+
+          <section className={s.card} aria-label="Look">
+            <AccentPicker value={invoice.brandColor || ""} profileColor={profile?.brandColor || ""} onChange={(c) => setField("brandColor", c)} />
+            <p className="m-0 mt-2 text-sm text-ink-soft">Colours the bar, title and table lines of this invoice only.</p>
           </section>
 
           {/* From + branding, folded away: it usually comes from the business profile */}

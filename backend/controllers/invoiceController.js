@@ -24,6 +24,12 @@ const REMINDER_STAGES = ["before", "due", "friendly", "firm", "final", "legal", 
 const REMINDER_CHANNELS = ["whatsapp", "email", "copy", "print"];
 const MAX_REMINDERS = 200;
 
+// "#RRGGBB" or "" (use the profile's brand colour).
+export function cleanBrandColor(value) {
+  const s = typeof value === "string" ? value.trim() : "";
+  return /^#[0-9a-fA-F]{6}$/.test(s) ? s.toUpperCase() : "";
+}
+
 // Tax is a percentage: keep it a finite number between 0 and 100.
 export function cleanTaxPercent(value, fallback = 0) {
   const n = Number(value);
@@ -254,6 +260,7 @@ export async function createInvoice(req, res) {
       signatureName: cleanString(body.signatureName, "", 200),
       signatureTitle: cleanString(body.signatureTitle, "", 200),
       notes: cleanString(body.notes || body.aiSource, "", 5000),
+      brandColor: cleanBrandColor(body.brandColor),
     });
     // The server owns the history; anything the client sent is ignored.
     doc.statusHistory = [{ status: doc.status, at: new Date() }];
@@ -464,6 +471,7 @@ export async function updateInvoice(req, res) {
     const fileUrls = uploadedFilesToUrls(req);
 
     const update = {
+      brandColor: body.brandColor === undefined ? existing.brandColor || "" : cleanBrandColor(body.brandColor),
       invoiceNumber: newInvoiceNumber || existing.invoiceNumber,
       issueDate: keepOr(body.issueDate, existing.issueDate, 32),
       dueDate: keepOr(body.dueDate, existing.dueDate, 32),

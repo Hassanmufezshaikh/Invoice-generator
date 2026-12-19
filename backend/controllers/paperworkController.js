@@ -6,6 +6,7 @@ import { Employee, Quote, RentReceipt, SalarySlip } from "../models/paperworkMod
 import { cleanString, queryString, safeImageUrl } from "../middleware/security.js";
 import { FREE_EMPLOYEES, effectivePlan } from "../lib/plan.js";
 import {
+  cleanBrandColor,
   cleanCurrency,
   cleanTaxPercent,
   computeTotals,
@@ -85,6 +86,7 @@ async function cleanQuote(input, existing) {
       taxPercent,
       ...totals,
       notes: cleanString(input.notes, "", 5000),
+      brandColor: cleanBrandColor(input.brandColor),
       status,
     },
   };
@@ -426,6 +428,7 @@ export async function convertQuote(req, res) {
       signatureName: profile?.signatureOwnerName || "",
       signatureTitle: profile?.signatureOwnerTitle || "",
       notes: quote.notes ? `${quote.notes}\n\nAs quoted in ${quote.quoteNumber}.` : `As quoted in ${quote.quoteNumber}.`,
+      brandColor: quote.brandColor || "",
       statusHistory: [{ status: "draft", at: new Date() }],
       reminderLog: [],
     });

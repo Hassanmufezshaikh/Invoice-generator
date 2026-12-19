@@ -32,6 +32,7 @@ const quoteSchema = new mongoose.Schema(
     tax: { type: Number, default: 0 },
     total: { type: Number, default: 0 },
     notes: { type: String, default: "" },
+    brandColor: { type: String, default: "" },
     status: { type: String, enum: ["draft", "sent", "accepted", "declined", "converted"], default: "draft" },
     // Set when the quote was turned into an invoice.
     invoiceNumber: { type: String, default: "" },
