@@ -13,13 +13,20 @@ Route files under `app/` are thin wrappers. Logic and markup live in `components
 | `/blog`, `/blog/[slug]` | inline in the page | static articles from `lib/blog.js`, built ahead of time (`generateStaticParams`, `dynamicParams = false`) |
 | `/app`, `/app/dashboard` | `Dashboard` | "You're owed" sentence, welcome checklist, 30-day timeline, recent invoices |
 | `/app/invoices` | `Invoices` | list, filter chips, search, sort, Mark paid, Bill again, undoable delete, **AI generate modal** (`AiInvoiceModal`, also opened by `?ai=1`) |
-| `/app/invoices/new`, `/app/create-invoice`, `/app/invoices/[id]/edit` | `CreateInvoice` | form plus live `InvoicePaper`; create vs. edit chosen by `useParams().id`; Ctrl+S saves |
+| `/app/invoices/new`, `/app/create-invoice`, `/app/invoices/[id]/edit` | `CreateInvoice` | form plus live `InvoicePaper`; create vs. edit chosen by `useParams().id`; Ctrl+S saves; per-invoice accent colour (`AccentPicker`) and a "No GST" shortcut |
 | `/app/invoices/[id]`, `/app/invoices/[id]/preview` | `InvoicePreview` | printable view, status history, "Email the invoice", A4/Letter, and the `GetPaidPanel` (reminder timeline, English/Hindi message, WhatsApp/email/copy, Mark as sent) for saved unpaid invoices |
 | `/app/business` | `BusinessProfile` | multipart upload of logo/stamp/signature, accent colour, live sample, Udyam number and enterprise type |
 | `/app/get-paid` | `GetPaid` | every unpaid invoice, most late first, with the next reminder and MSMED interest; "Chase today" filter |
 | `/app/invoices/[id]/notice` | `DemandNotice` | printable demand notice for one client's unpaid ₹ invoices. Behind the recovery pack (`RecoveryGate`) |
 | `/app/invoices/[id]/samadhaan` | `SamadhaanPack` | copy-ready details and reminder log for a delayed-payment application on the MSME ODR portal (micro/small only). Behind the recovery pack |
+| `/app/admin` | `AdminModules` | admins only (`user.isAdmin`): one switch per module |
+| `/app/quotes`, `/app/quotes/new`, `/app/quotes/[id]`, `/app/quotes/[id]/edit` | `paperwork/QuoteList`, `QuoteEditor`, `QuoteView` | quotations on `InvoicePaper kind="quote"`; status, convert to invoice, print |
+| `/app/rent-receipts`, `…/new`, `…/[id]` | `paperwork/RentReceiptList`, `RentReceiptForm mode="app"` | saved receipt sets |
+| `/app/salary-slips`, `…/new`, `…/[id]`, `/app/employees` | `paperwork/SalarySlipList`, `SalarySlipEditor`, `Employees` | slips by month, batch (Pro), payslip preview. Pages using `useSearchParams` are wrapped in `<Suspense>` |
+| `/rent-receipt-generator` | `paperwork/RentReceiptForm mode="public"` | public, no sign-up, nothing uploaded |
 | `/client-not-paying` | `LatePaymentCalculator` | public MSMED interest calculator, no API calls except the optional waitlist |
+
+**Modules.** Feature modules (`getPaid`, `paperwork`) can be switched off by an admin. Wrap a module's pages in `<ModuleGate module="…">` (it shows "Page not found" while the module is off; `module="admin"` checks `user.isAdmin`), give its nav item `module: "…"` in `AppShell`'s `NAV`, and check `useModules().isOn("…")` before showing its cards or panels. Public server pages call `getModulesServer()` (`lib/modulesServer.js`) and `notFound()`; that answer is cached for 60 s, so a public page appears or disappears up to a minute after the switch (and the first request after that may still get the old page).
 
 `app/app/layout.jsx` is the auth gate and wraps every `/app/*` page in `AppShell` (sidebar, header, sound toggle and the Ctrl/⌘+K `CommandPalette`). Add a new app page under `app/app/<name>/page.jsx` and a nav link in `components/AppShell.jsx`.
 
@@ -57,6 +64,9 @@ Use these instead of writing a local copy.
 | `lib/reminders.js` | reminder `STAGES` (−3 … +45 days from due), `reminderPlan(inv)`, `reminderText(stage, "en"\|"hi", data, {interest})`, `whatsappLink`, `mailtoLink`, `newInvoiceMail`. The Hindi templates need a native speaker's review before launch |
 | `lib/msmeInterest.js` | `BANK_RATE` (RBI Bank Rate with the date it was checked: update it when the RBI changes it), `appointedDay`, `msmeInterest` (s.16: 3× Bank Rate, monthly rests), `msmeEligibility` |
 | `lib/recovery.js` | `useRecoveryAccess(invoiceId)`, `startRecovery`, `recoveryStatus`, `joinWaitlist` |
+| `lib/modules.js` | `useModules()` → `{modules, loading, isOn}` (shared store, `null` until loaded), `loadModules`, `setModulesState` |
+| `lib/paperwork.js` | `pw` (list/get/save/remove/post for `/api/paperwork`), `usePaperList`, `usePaperDoc`, month helpers, `rupeesInWords` (lakh/crore) |
+| `components/paperwork/common.jsx` | `PageHeader`, `ListShell`, `Missing`, `Field`, `AmountRows`, `StatusPill` |
 | `lib/brandColor.js` | `sampleBrandColor(src)`: the main colour of a logo, as `#RRGGBB` |
 | `components/paper/InvoicePaper.jsx` | the invoice sheet used by the editor, the preview, the profile sample and the landing hero |
 | `components/fx/` | `Toaster` (`useToast()`), `Stamp`, `confetti`, `Boop`, `SoundToggle` |

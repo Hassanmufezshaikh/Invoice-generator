@@ -13,7 +13,7 @@ const MAX_ITEMS = 500;
 
 const CURRENCIES = ["USD", "EUR", "INR"];
 // Unknown or missing currencies become `fallback`.
-function cleanCurrency(value, fallback = "USD") {
+export function cleanCurrency(value, fallback = "USD") {
   const s = cleanString(value, "", 10).toUpperCase();
   return CURRENCIES.includes(s) ? s : fallback;
 }
@@ -24,8 +24,14 @@ const REMINDER_STAGES = ["before", "due", "friendly", "firm", "final", "legal", 
 const REMINDER_CHANNELS = ["whatsapp", "email", "copy", "print"];
 const MAX_REMINDERS = 200;
 
+// "#RRGGBB" or "" (use the profile's brand colour).
+export function cleanBrandColor(value) {
+  const s = typeof value === "string" ? value.trim() : "";
+  return /^#[0-9a-fA-F]{6}$/.test(s) ? s.toUpperCase() : "";
+}
+
 // Tax is a percentage: keep it a finite number between 0 and 100.
-function cleanTaxPercent(value, fallback = 0) {
+export function cleanTaxPercent(value, fallback = 0) {
   const n = Number(value);
   if (!Number.isFinite(n)) return fallback;
   return Math.min(Math.max(n, 0), 100);
@@ -45,7 +51,7 @@ function firstDefined(...values) {
   return values.find((v) => v !== undefined);
 }
 
-function computeTotals(items = [], taxPercent = 0) {
+export function computeTotals(items = [], taxPercent = 0) {
   const safe = Array.isArray(items) ? items.filter(Boolean) : [];
   const subtotal = safe.reduce(
     (sum, item) =>
@@ -72,7 +78,7 @@ function parseItemField(val) {
   return [];
 }
 
-function isObjectIdString(val) {
+export function isObjectIdString(val) {
   return typeof val === "string" && /^[0-9a-fA-F]{24}$/.test(val);
 }
 
@@ -103,7 +109,7 @@ function uploadedFilesToUrls(req) {
   return urls;
 }
 
-function sanitizeItems(rawItems) {
+export function sanitizeItems(rawItems) {
   const items = Array.isArray(rawItems) ? rawItems.slice(0, MAX_ITEMS) : [];
 
   return items
@@ -124,7 +130,7 @@ function sanitizeItems(rawItems) {
     }));
 }
 
-function normalizeClient(clientValue) {
+export function normalizeClient(clientValue) {
   if (typeof clientValue === "string" && clientValue.trim()) {
     return {
       name: cleanString(clientValue, "", 200),
@@ -155,7 +161,7 @@ function normalizeClient(clientValue) {
   };
 }
 
-async function generateUniqueInvoiceNumber(attempts = 8) {
+export async function generateUniqueInvoiceNumber(attempts = 8) {
   for (let i = 0; i < attempts; i++) {
     const ts = Date.now().toString();
     const suffix = Math.floor(Math.random() * 900000)
@@ -254,6 +260,7 @@ export async function createInvoice(req, res) {
       signatureName: cleanString(body.signatureName, "", 200),
       signatureTitle: cleanString(body.signatureTitle, "", 200),
       notes: cleanString(body.notes || body.aiSource, "", 5000),
+      brandColor: cleanBrandColor(body.brandColor),
     });
     // The server owns the history; anything the client sent is ignored.
     doc.statusHistory = [{ status: doc.status, at: new Date() }];
@@ -464,6 +471,7 @@ export async function updateInvoice(req, res) {
     const fileUrls = uploadedFilesToUrls(req);
 
     const update = {
+      brandColor: body.brandColor === undefined ? existing.brandColor || "" : cleanBrandColor(body.brandColor),
       invoiceNumber: newInvoiceNumber || existing.invoiceNumber,
       issueDate: keepOr(body.issueDate, existing.issueDate, 32),
       dueDate: keepOr(body.dueDate, existing.dueDate, 32),

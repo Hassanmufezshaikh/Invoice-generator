@@ -3,6 +3,7 @@ import jwt from "jsonwebtoken";
 import validator from "validator";
 import User from "../models/userModel.js";
 import { effectivePlan } from "../lib/plan.js";
+import { isAdminEmail } from "../lib/admin.js";
 import { JWT_SECRET, JWT_ALGORITHM, SESSION_COOKIE } from "../middleware/requireAuth.js";
 
 const TOKEN_TTL = "7d";
@@ -51,6 +52,7 @@ function publicUser(user) {
     createdAt: user.createdAt,
     plan: effectivePlan(user),
     recoveryUsed: Array.isArray(user.recoveryInvoices) ? user.recoveryInvoices.length : 0,
+    isAdmin: isAdminEmail(user.email),
   };
 }
 

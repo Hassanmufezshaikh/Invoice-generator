@@ -104,6 +104,8 @@ const invoiceSchema = new mongoose.Schema({
     },
 
     notes: { type: String, default: "" },
+    // Accent colour for this invoice ("#RRGGBB"); "" uses the profile's brand colour.
+    brandColor: { type: String, default: "" },
 
     // FOR ASSETS HANDLE
         logoDataUrl: { type: String, default: null },

@@ -14,6 +14,7 @@ import { invoiceKey, invoicePath, useInvoiceActions } from "@/lib/useInvoiceActi
 import { burstConfetti } from "@/components/fx/confetti";
 import DueChip from "@/components/DueChip";
 import { reminderPlan } from "@/lib/reminders";
+import { useModules } from "@/lib/modules";
 import { dashboardStyles as s } from "@/assets/dummyStyles";
 
 const DAYS = 30;
@@ -43,6 +44,8 @@ function greeting() {
 export default function Dashboard() {
   const router = useRouter();
   const { user } = useAuth();
+  const { isOn } = useModules();
+  const getPaidOn = isOn("getPaid");
   const { profile, loaded: profileLoaded } = useBusinessProfile();
   const [invoices, setInvoices] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -140,7 +143,7 @@ export default function Dashboard() {
             {stats.late.length > 0 ? (
               <>
                 {" and "}
-                <Link href="/app/get-paid" className="font-bold text-stamp-late-ink underline decoration-2 underline-offset-4">
+                <Link href={getPaidOn ? "/app/get-paid" : "/app/invoices"} className="font-bold text-stamp-late-ink underline decoration-2 underline-offset-4">
                   {stats.late.length} {stats.late.length === 1 ? "is" : "are"} late
                 </Link>
               </>
@@ -160,7 +163,7 @@ export default function Dashboard() {
       </section>
 
       {/* Reminders due today */}
-      {!loading && stats.chase.length > 0 && (
+      {!loading && getPaidOn && stats.chase.length > 0 && (
         <Link href="/app/get-paid" className={s.chaseCard}>
           <span className={s.chaseIcon} aria-hidden="true">
             <BellRing className="w-5 h-5" />

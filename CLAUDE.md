@@ -42,6 +42,8 @@ Things that span files and bite:
 
 "Get paid" (India): reminders, MSMED Act interest, demand notice, MSME ODR filing pack, and free/pro plans with a waitlist (no checkout yet). Routes and libs are in docs/frontend.md, endpoints in docs/backend.md. Update `BANK_RATE` in `frontend/lib/msmeInterest.js` when the RBI changes its Bank Rate.
 
+Feature modules: an admin (`ADMIN_EMAILS` in `backend/.env`) switches whole modules on or off at `/app/admin`. Currently `getPaid` and `paperwork` (quotations, rent receipts, salary slips; off by default). A new module needs an entry in `backend/lib/modules.js` and `frontend/lib/moduleDefaults.js`, `requireModule` on its routes, and `ModuleGate` / `NAV` `module:` on its pages (docs/frontend.md).
+
 Project skills in `.claude/skills/`: `backend-change`, `frontend-change`, `invoice-data-change` (full-stack field changes), `ai-invoice-generation`.
 
 ## Security: malicious dependency (removed 2026-12-10)

@@ -15,7 +15,9 @@ import { useSpringNumber } from "@/lib/motion";
 // reveal     write the lines in one by one (after an AI result arrives)
 // stampKey   change it to replay the status stamp's thump
 // live       spring the totals (editor); static numbers otherwise
-export default function InvoicePaper({ data, aiFields = {}, aiSource = "", reveal = false, stampKey = 0, live = false, compact = false }) {
+// kind       "invoice" (default) or "quote": changes the title and date labels
+export default function InvoicePaper({ data, aiFields = {}, aiSource = "", reveal = false, stampKey = 0, live = false, compact = false, kind = "invoice" }) {
+  const isQuote = kind === "quote";
   const { subtotal, tax, total } = computeTotals(data.items, data.taxPercent);
   const accent = data.brandColor || "#1C2442";
   const money = (n) => formatMoney(n, data.currency);
@@ -26,7 +28,7 @@ export default function InvoicePaper({ data, aiFields = {}, aiSource = "", revea
   const statusStamp = ["paid", "overdue"].includes(String(data.status).toLowerCase()) ? data.status : null;
 
   return (
-    <article className={`${s.sheet} ${compact ? s.sheetCompact : s.sheetFull}`} aria-label={`Invoice ${data.invoiceNumber || "preview"}`}>
+    <article className={`${s.sheet} ${compact ? s.sheetCompact : s.sheetFull}`} aria-label={`${isQuote ? "Quotation" : "Invoice"} ${data.invoiceNumber || "preview"}`}>
       <div className={s.accentBar} style={{ background: accent }} aria-hidden="true" />
 
       <header className={s.header}>
@@ -55,14 +57,14 @@ export default function InvoicePaper({ data, aiFields = {}, aiSource = "", revea
           </div>
         </div>
         <div className="text-right shrink-0">
-          <p className={s.title} style={{ color: accent }}>Invoice</p>
+          <p className={s.title} style={{ color: accent }}>{isQuote ? "Quotation" : "Invoice"}</p>
           <p className={`${s.small} tabular`}>{data.invoiceNumber || "Number on save"}</p>
         </div>
       </header>
 
       <section className={compact ? s.metaStack : s.metaGrid}>
         <div className="min-w-0">
-          <p className={s.label}>Bill to</p>
+          <p className={s.label}>{isQuote ? "Prepared for" : "Bill to"}</p>
           <p className={s.clientName}>
             <Mark {...mark("client.name")}>{data.client.name || <span className={s.placeholder}>Client name</span>}</Mark>
           </p>
@@ -90,7 +92,7 @@ export default function InvoicePaper({ data, aiFields = {}, aiSource = "", revea
             </dd>
           </div>
           <div>
-            <dt className={s.label}>Due</dt>
+            <dt className={s.label}>{isQuote ? "Valid until" : "Due"}</dt>
             <dd className={s.dateValue}>
               <Mark {...mark("dueDate")}>{formatDate(data.dueDate) || "—"}</Mark>
             </dd>
@@ -176,7 +178,7 @@ export default function InvoicePaper({ data, aiFields = {}, aiSource = "", revea
           {statusStamp && <Stamp key={stampKey} status={statusStamp} animate={stampKey > 0} />}
         </div>
       </footer>
-      <p className={s.thanks}>Thank you for your business.</p>
+      <p className={s.thanks}>{isQuote ? "Prices are valid until the date above." : "Thank you for your business."}</p>
     </article>
   );
 }
@@ -194,12 +196,17 @@ function Mark({ on, title, children }) {
 function Totals({ subtotal, tax, total, taxPercent, money, live, aiTax, aiTitle }) {
   const springTotal = useSpringNumber(total);
   const shownTotal = live ? springTotal : total;
+  // No tax (e.g. not GST-registered): show only the total, no "Tax 0%" line.
+  const noTax = !Number(taxPercent);
   return (
     <dl className={s.totals}>
+      {!noTax && (
       <div className={s.totalRow}>
         <dt>Subtotal</dt>
         <dd className="tabular">{money(subtotal)}</dd>
       </div>
+      )}
+      {!noTax && (
       <div className={s.totalRow}>
         <dt>
           {aiTax ? (
@@ -212,6 +219,7 @@ function Totals({ subtotal, tax, total, taxPercent, money, live, aiTax, aiTitle 
         </dt>
         <dd className="tabular">{money(tax)}</dd>
       </div>
+      )}
       <div className={s.grandRow}>
         <dt>Total</dt>
         <dd className="tabular">

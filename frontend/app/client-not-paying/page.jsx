@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { notFound } from "next/navigation";
+import { getModulesServer } from "@/lib/modulesServer";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import LatePaymentCalculator from "@/components/LatePaymentCalculator";
@@ -16,7 +18,8 @@ export const metadata = {
   openGraph: pageOpenGraph({ path: "/client-not-paying", title: TITLE, description: DESCRIPTION }),
 };
 
-export default function ClientNotPayingPage() {
+export default async function ClientNotPayingPage() {
+  if (!(await getModulesServer()).getPaid) notFound();
   return (
     <div className={s.page}>
       <Navbar />
