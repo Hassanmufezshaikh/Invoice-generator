@@ -651,6 +651,11 @@ export default function CreateInvoice() {
                 />
                 <span className={s.priceSuffix} aria-hidden="true">%</span>
               </div>
+              {Number(invoice.taxPercent || 0) > 0 && (
+                <button type="button" onClick={() => setField("taxPercent", "0")} className="text-sm font-bold text-ultra hover:underline">
+                  No GST
+                </button>
+              )}
               <span className="ml-auto text-ink-soft tabular">{formatMoney(totals.tax, invoice.currency)}</span>
             </div>
           </section>
