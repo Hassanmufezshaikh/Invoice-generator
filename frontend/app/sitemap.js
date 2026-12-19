@@ -15,6 +15,7 @@ export default function sitemap() {
       changeFrequency: "monthly",
       priority: 0.7,
     })),
+    { url: absoluteUrl("/client-not-paying"), changeFrequency: "monthly", priority: 0.8 },
     { url: absoluteUrl("/signup"), changeFrequency: "yearly", priority: 0.5 },
   ];
 }

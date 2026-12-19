@@ -40,9 +40,7 @@ export function homeGraph() {
         description: SITE_DESCRIPTION,
         publisher: { "@id": ORG_ID },
         offers: [
-          { "@type": "Offer", name: "Starter", price: "0", priceCurrency: "USD" },
-          { "@type": "Offer", name: "Professional", price: "29", priceCurrency: "USD" },
-          { "@type": "Offer", name: "Enterprise", price: "99", priceCurrency: "USD" },
+          { "@type": "Offer", name: "Free", price: "0", priceCurrency: "INR" },
         ],
         featureList: [
           "Create an invoice from a plain-language description with AI",

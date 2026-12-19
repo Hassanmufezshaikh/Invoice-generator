@@ -27,6 +27,12 @@ const businessProfileSchema = new mongoose.Schema({
     // Accent colour for the invoice paper, sampled from the logo in the browser ("#RRGGBB" or "").
     brandColor: {type: String, required: false, default: ""},
 
+    // India MSME details, used by the late-payment ("Get paid") documents.
+    // A Udyam registration is what gives a supplier MSMED Act protection.
+    udyamNumber: {type: String, required: false, default: ""},
+    // "" (not set) | micro | small | medium. Only micro and small can file on MSME Samadhaan.
+    enterpriseType: {type: String, required: false, enum: ["", "micro", "small", "medium"], default: ""},
+
 },{
     timestamps:true
 });

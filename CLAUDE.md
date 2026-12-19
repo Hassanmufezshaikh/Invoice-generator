@@ -40,6 +40,8 @@ Things that span files and bite:
 - [docs/data-model.md](docs/data-model.md): schemas, profile → invoice field mapping, every place a field appears
 - [docs/ai-generation.md](docs/ai-generation.md): Gemini flow (login required), current model list, how the AI invoice is saved
 
+"Get paid" (India): reminders, MSMED Act interest, demand notice, MSME ODR filing pack, and free/pro plans with a waitlist (no checkout yet). Routes and libs are in docs/frontend.md, endpoints in docs/backend.md. Update `BANK_RATE` in `frontend/lib/msmeInterest.js` when the RBI changes its Bank Rate.
+
 Project skills in `.claude/skills/`: `backend-change`, `frontend-change`, `invoice-data-change` (full-stack field changes), `ai-invoice-generation`.
 
 ## Security: malicious dependency (removed 2026-12-10)

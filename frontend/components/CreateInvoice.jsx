@@ -6,7 +6,7 @@ import { Eye, Save, Plus, Minus, Trash2, GripVertical, Upload, ImageOff, Sparkle
 import { API_BASE, apiFetch } from "@/lib/api";
 import { getNavState, setNavState } from "@/lib/navState";
 import { resolveImageUrl } from "@/lib/images";
-import { formatMoney, todayISO, addDaysISO } from "@/lib/format";
+import { formatMoney, todayISO, addDaysISO, CURRENCIES, currencySymbol } from "@/lib/format";
 import {
   computeTotals,
   DECIMAL_INPUT,
@@ -61,7 +61,7 @@ function buildDefaultInvoice() {
     fromAddress: "",
     fromPhone: "",
     fromTaxId: "",
-    client: { name: "", email: "", address: "", phone: "" },
+    client: { name: "", email: "", address: "", phone: "", taxId: "" },
     items: [{ ...blankItem(), description: "" }],
     currency: "USD",
     status: "draft",
@@ -83,6 +83,12 @@ function withImages(base, src = base) {
     stampDataUrl: resolveImageUrl(src.stampDataUrl ?? src.stampUrl ?? src.stamp) || null,
     signatureDataUrl: resolveImageUrl(src.signatureDataUrl ?? src.signatureUrl ?? src.signature) || null,
   };
+}
+
+// An Indian business (Udyam number or a GSTIN-shaped tax id) bills in rupees by default.
+const GSTIN = /^\d{2}[A-Z]{5}\d{4}[A-Z][A-Z\d]Z[A-Z\d]$/i;
+function looksIndian(p) {
+  return Boolean(p && (p.udyamNumber || GSTIN.test(String(p.taxId || "").trim())));
 }
 
 // Fill whatever the invoice leaves empty from the business profile.
@@ -185,6 +191,8 @@ export default function CreateInvoice() {
       if (!isEditing && !base.invoiceNumber) base.invoiceNumber = await generateInvoiceNumber();
       if (cancelled) return;
 
+      if (!isEditing && !handoff?.currency && looksIndian(p)) base.currency = "INR";
+
       setProfile(p);
       setInvoice(mergeProfile(base, p));
       setAi(aiState);
@@ -233,9 +241,9 @@ export default function CreateInvoice() {
   const pickClient = (c) => {
     setInvoice((inv) => ({
       ...inv,
-      client: { name: c.name || "", email: c.email || "", address: c.address || "", phone: c.phone || "" },
+      client: { name: c.name || "", email: c.email || "", address: c.address || "", phone: c.phone || "", taxId: c.taxId || "" },
     }));
-    ["name", "email", "address", "phone"].forEach((k) => clearAi(`client.${k}`));
+    ["name", "email", "address", "phone", "taxId"].forEach((k) => clearAi(`client.${k}`));
     toast({ message: `Filled in ${c.name}'s details from a past invoice.`, tone: "info", duration: 3000 });
   };
 
@@ -511,6 +519,10 @@ export default function CreateInvoice() {
                 <input id="client-phone" value={invoice.client?.phone || ""} onChange={(e) => setClient("phone", e.target.value)} placeholder="Optional" className={`${s.input} ${aiClass("client.phone")}`} />
               </div>
               <div className="sm:col-span-2">
+                <label className={s.label} htmlFor="client-taxid">GSTIN or PAN</label>
+                <input id="client-taxid" autoComplete="off" value={invoice.client?.taxId || ""} onChange={(e) => setClient("taxId", e.target.value.toUpperCase())} placeholder="Optional. Needed for a demand notice" className={s.input} />
+              </div>
+              <div className="sm:col-span-2">
                 <label className={s.label} htmlFor="client-address">Address</label>
                 <textarea id="client-address" rows={2} value={invoice.client?.address || ""} onChange={(e) => setClient("address", e.target.value)} placeholder="Optional" className={`${s.textarea} ${aiClass("client.address")}`} />
               </div>
@@ -522,9 +534,9 @@ export default function CreateInvoice() {
             <div className="flex items-center justify-between gap-3">
               <h2 id="sec-items" className={s.cardTitle}>What did you do?</h2>
               <div className={s.segmented} role="group" aria-label="Currency">
-                {["USD", "EUR"].map((c) => (
-                  <button key={c} type="button" aria-pressed={invoice.currency === c} onClick={() => setField("currency", c)} className={`${s.segment} ${invoice.currency === c ? s.segmentOn : s.segmentOff}`}>
-                    {c === "USD" ? "$ USD" : "€ EUR"}
+                {CURRENCIES.map(({ code, label }) => (
+                  <button key={code} type="button" aria-pressed={invoice.currency === code} onClick={() => setField("currency", code)} className={`${s.segment} ${invoice.currency === code ? s.segmentOn : s.segmentOff}`}>
+                    {label}
                   </button>
                 ))}
               </div>
@@ -602,7 +614,7 @@ export default function CreateInvoice() {
                     </button>
                   </div>
                   <div className={s.priceWrap}>
-                    <span className={s.pricePrefix} aria-hidden="true">{invoice.currency === "EUR" ? "€" : "$"}</span>
+                    <span className={s.pricePrefix} aria-hidden="true">{currencySymbol(invoice.currency)}</span>
                     <input
                       inputMode="decimal"
                       value={String(it.unitPrice ?? "")}

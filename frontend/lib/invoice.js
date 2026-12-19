@@ -43,13 +43,14 @@ export function uid() {
 
 // Older invoices stored the client as a string or with other key names.
 export function normalizeClient(raw) {
-  if (!raw) return { name: "", email: "", address: "", phone: "" };
-  if (typeof raw === "string") return { name: raw, email: "", address: "", phone: "" };
+  if (!raw) return { name: "", email: "", address: "", phone: "", taxId: "" };
+  if (typeof raw === "string") return { name: raw, email: "", address: "", phone: "", taxId: "" };
   return {
     name: raw.name ?? raw.company ?? raw.client ?? "",
     email: raw.email ?? raw.emailAddress ?? "",
     address: raw.address ?? raw.addr ?? raw.clientAddress ?? "",
     phone: raw.phone ?? raw.contact ?? raw.mobile ?? "",
+    taxId: raw.taxId ?? raw.gstin ?? raw.gst ?? "",
   };
 }
 
@@ -70,6 +71,8 @@ export function normalizeProfile(data) {
     stampUrl: resolveImageUrl(data.stampUrl ?? data.stampDataUrl),
     signatureUrl: resolveImageUrl(data.signatureUrl ?? data.signatureDataUrl),
     brandColor: /^#[0-9a-fA-F]{6}$/.test(data.brandColor || "") ? data.brandColor : "",
+    udyamNumber: data.udyamNumber ?? "",
+    enterpriseType: data.enterpriseType ?? "",
   };
 }
 
@@ -136,5 +139,6 @@ export function aiFieldsFrom(ai) {
   if (ai.issueDate) f.issueDate = true;
   if (ai.taxPercent !== undefined && ai.taxPercent !== null && ai.taxPercent !== "") f.taxPercent = true;
   if (ai.notes) f.notes = true;
+  if (["USD", "EUR", "INR"].includes(ai.currency)) f.currency = true;
   return f;
 }

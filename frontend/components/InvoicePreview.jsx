@@ -3,11 +3,13 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, Pencil, Printer, CheckCircle2, RotateCcw, Copy, Mail, ChevronDown } from "lucide-react";
+import { ArrowLeft, Pencil, Printer, CheckCircle2, RotateCcw, Copy, Mail } from "lucide-react";
 import { API_BASE, apiFetch } from "@/lib/api";
 import { getNavState, setNavState } from "@/lib/navState";
-import { addDaysISO, daysFromToday, dueInfo, formatDate, formatMoney, todayISO } from "@/lib/format";
-import { computeTotals, normalizeClient, paperData, useBusinessProfile } from "@/lib/invoice";
+import { addDaysISO, dueInfo, formatDate, isOutstanding, todayISO } from "@/lib/format";
+import { normalizeClient, paperData, useBusinessProfile } from "@/lib/invoice";
+import { newInvoiceMail } from "@/lib/reminders";
+import GetPaidPanel from "@/components/GetPaidPanel";
 import { useToast } from "@/components/fx/Toaster";
 import { invoicePath, useInvoiceActions } from "@/lib/useInvoiceActions";
 import InvoicePaper from "@/components/paper/InvoicePaper";
@@ -28,34 +30,6 @@ const HISTORY_LABEL = {
   overdue: "Marked overdue",
 };
 
-// A ready-to-send email in the person's own mail app. Tone: "new" | "friendly" | "firm".
-function mailtoFor(tone, inv, data) {
-  const { total } = computeTotals(data.items, data.taxPercent);
-  const amount = formatMoney(total, data.currency);
-  const num = data.invoiceNumber || "your invoice";
-  const due = formatDate(data.dueDate);
-  const first = (data.client.name || "").trim() || "there";
-  const sender = data.signatureName || data.from.name || "";
-  const late = -(daysFromToday(data.dueDate) ?? 0);
-  const lines = data.items.map((it) => `- ${it.description || "Item"}: ${formatMoney(Number(it.qty || 0) * Number(it.unitPrice || 0), data.currency)}`).join("\n");
-
-  let subject;
-  let body;
-  if (tone === "friendly") {
-    subject = `Friendly reminder: invoice ${num}`;
-    body = `Hi ${first},\n\nJust a friendly reminder that invoice ${num} for ${amount}${due ? ` ${late > 0 ? "was" : "is"} due on ${due}` : " is still open"}. If you've already paid, thank you, and please ignore this note.\n\nI've attached the invoice again in case it's handy.\n\nThanks,\n${sender}`;
-  } else if (tone === "firm") {
-    const by = formatDate(addDaysISO(todayISO(), 7));
-    subject = `Overdue: invoice ${num} (${amount})`;
-    body = `Hello ${first},\n\nInvoice ${num} for ${amount} ${late > 0 ? `is now ${late} day${late === 1 ? "" : "s"} overdue` : "is overdue"}. Please arrange payment by ${by}.\n\nIf there is a problem with the invoice, reply to this email and we'll sort it out.\n\nRegards,\n${sender}`;
-  } else {
-    subject = `Invoice ${num} from ${data.from.name || sender}`.trim();
-    body = `Hi ${first},\n\nPlease find invoice ${num} for ${amount} attached${due ? `, due on ${due}` : ""}.\n\n${lines}\n\nThank you for your business.\n\n${sender}`;
-  }
-  const to = normalizeClient(inv.client).email || "";
-  return `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-}
-
 export default function InvoicePreview() {
   const { id } = useParams() || {};
   const router = useRouter();
@@ -69,9 +43,7 @@ export default function InvoicePreview() {
   const [stampKey, setStampKey] = useState(0);
   const [busy, setBusy] = useState(false);
   const [paperSize, setPaperSize] = useState("A4");
-  const [mailOpen, setMailOpen] = useState(false);
   const paperRef = useRef(null);
-  const mailRef = useRef(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -112,23 +84,6 @@ export default function InvoicePreview() {
       document.title = prev;
     };
   }, [invoice]);
-
-  // Close the email menu on outside click or Escape.
-  useEffect(() => {
-    if (!mailOpen) return undefined;
-    const onDown = (e) => {
-      if (!mailRef.current?.contains(e.target)) setMailOpen(false);
-    };
-    const onKey = (e) => {
-      if (e.key === "Escape") setMailOpen(false);
-    };
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [mailOpen]);
 
   const saved = Boolean(invoice?._id) && !fromEditor;
 
@@ -251,29 +206,15 @@ export default function InvoicePreview() {
           <InvoicePaper data={data} stampKey={stampKey} />
         </div>
 
-        <aside className="no-print grid gap-6 sm:grid-cols-2 xl:grid-cols-1 xl:sticky xl:top-24 items-start">
+        <aside className="no-print grid gap-6 sm:grid-cols-2 xl:grid-cols-1 items-start">
+          {saved && isOutstanding(invoice) && (
+            <GetPaidPanel invoice={invoice} data={data} profile={profile} onChange={(updated) => setInvoice((inv) => ({ ...inv, ...updated }))} />
+          )}
           <section className={s.panel} aria-labelledby="send-title">
             <h2 id="send-title" className={s.panelTitle}>Send it</h2>
-            <div className="mt-3 relative" ref={mailRef}>
-              <button type="button" onClick={() => setMailOpen((o) => !o)} aria-expanded={mailOpen} aria-haspopup="true" className={`${s.primaryButton} w-full`}>
-                <Mail className="w-4 h-4" aria-hidden="true" /> Email client
-                <ChevronDown className="w-4 h-4 ml-auto" aria-hidden="true" />
-              </button>
-              {mailOpen && (
-                <div className="pop-in absolute z-20 left-0 right-0 mt-1.5 p-1.5 bg-paper rounded-xl shadow-lift border border-line">
-                  {[
-                    ["new", "Send the invoice", "A short note with the total and due date"],
-                    ["friendly", "Friendly reminder", "For a gentle nudge"],
-                    ["firm", "Firm reminder", "When it's well past due"],
-                  ].map(([tone, label, hint]) => (
-                    <a key={tone} href={mailtoFor(tone, invoice, data)} onClick={() => setMailOpen(false)} className="block px-3 py-2 rounded-lg hover:bg-ultra-soft">
-                      <span className="block font-bold">{label}</span>
-                      <span className="block text-sm text-ink-soft">{hint}</span>
-                    </a>
-                  ))}
-                </div>
-              )}
-            </div>
+            <a href={newInvoiceMail(data)} className={`${s.primaryButton} w-full mt-3`}>
+              <Mail className="w-4 h-4" aria-hidden="true" /> Email the invoice
+            </a>
             <p className="m-0 mt-2 text-sm text-ink-soft">Opens your mail app with the message written. Save as PDF below and attach it.</p>
 
             <div className="mt-5 flex items-center justify-between gap-2">

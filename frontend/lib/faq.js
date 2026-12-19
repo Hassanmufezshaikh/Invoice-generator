@@ -3,7 +3,11 @@
 export const FAQ = [
   {
     q: "Is PromptToInvoice free?",
-    a: "Yes. The Starter plan is free and includes 5 invoices a month, AI parsing and PDF export. Paid plans add unlimited invoices and custom branding.",
+    a: "Yes. Invoicing is free: unlimited invoices in rupees, dollars or euros, AI parsing, your branding, PDF export and WhatsApp or email reminders. Your first recovery pack for a late client is free too. More packs (₹299 per invoice) and Pro (₹399 a month) are coming soon.",
+  },
+  {
+    q: "What can I do when a client doesn't pay?",
+    a: "Open the invoice and use Get paid: send reminders on WhatsApp or email in English or Hindi, one click each. If you are a Udyam-registered MSME billing in rupees, the app works out the interest the client owes under the MSMED Act (three times the RBI Bank Rate, compounded monthly), prints a demand notice and prepares the details for a delayed-payment application on the government's MSME ODR portal.",
   },
   {
     q: "How does the AI invoice generator work?",

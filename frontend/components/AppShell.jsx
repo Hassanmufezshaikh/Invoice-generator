@@ -8,6 +8,7 @@ import {
   FileText,
   FilePlus2,
   Building2,
+  BellRing,
   LogOut,
   PanelLeftClose,
   PanelLeftOpen,
@@ -25,6 +26,7 @@ import { useStoredFlag } from "@/lib/storedFlag";
 const NAV = [
   { to: "/app/dashboard", label: "Dashboard", Icon: LayoutDashboard, boop: { rotate: -8 } },
   { to: "/app/invoices", label: "Invoices", Icon: FileText, boop: { y: -2 } },
+  { to: "/app/get-paid", label: "Get paid", Icon: BellRing, boop: { rotate: -12 } },
   { to: "/app/create-invoice", label: "New invoice", Icon: FilePlus2, boop: { rotate: 12 } },
   { to: "/app/business", label: "Business profile", Icon: Building2, boop: { y: -2 } },
 ];

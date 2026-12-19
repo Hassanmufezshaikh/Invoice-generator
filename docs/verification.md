@@ -37,6 +37,21 @@ curl -s -b $JAR $API/api/auth/me     # 401 after logout
 
 Expected: register sets `token=...; HttpOnly; SameSite=Strict` and returns no token in the body; the created invoice has `subtotal: 200, tax: 20, total: 220` and an auto-generated `invoiceNumber`; the two CSRF probes return 403; `/me` is 401 after logout.
 
+### Get paid endpoints
+
+Same `$JAR` / `$CSRF`; `$ID` is an invoice of that user, `$ID2` a second one, `$OTHER_JAR` another account.
+
+```bash
+curl -s -o /dev/null -w "%{http_code}\n" -b $JAR -X POST $API/api/invoices/$ID/reminders -H "$CSRF" -H "Content-Type: application/json" -d '{"stage":"friendly","channel":"whatsapp"}'   # 200
+curl -s -o /dev/null -w "%{http_code}\n" -b $JAR -X POST $API/api/invoices/$ID/reminders -H "$CSRF" -H "Content-Type: application/json" -d '{"stage":"spam","channel":"whatsapp"}'       # 400
+curl -s -o /dev/null -w "%{http_code}\n" -b $OTHER_JAR -X POST $API/api/invoices/$ID/reminders -H "$CSRF" -H "Content-Type: application/json" -d '{"stage":"firm","channel":"email"}'  # 404
+curl -s -b $JAR -X POST $API/api/recovery/start -H "$CSRF" -H "Content-Type: application/json" -d "{\"invoiceId\":\"$ID\"}"    # 200, freeLeft 0
+curl -s -b $JAR -X POST $API/api/recovery/start -H "$CSRF" -H "Content-Type: application/json" -d "{\"invoiceId\":\"$ID2\"}"   # 402 needsUpgrade
+curl -s -X POST $API/api/waitlist -H "$CSRF" -H "Content-Type: application/json" -d '{"email":"a@example.test","feature":"pro"}'   # 200; repeat → 200; 6th call in an hour → 429
+```
+
+The waitlist limit is in memory: restart the backend to reset it before testing the waitlist in the browser.
+
 ## 3. Frontend
 
 - `cd frontend && npm run lint` passes with no errors.

@@ -18,7 +18,7 @@ export function GET() {
     "## Product",
     "",
     `- [Home](${absoluteUrl("/")}): what ${SITE_NAME} does, how it works, features and pricing`,
-    `- [Pricing](${absoluteUrl("/#pricing")}): Starter is free (5 invoices a month); Professional $29/month; Enterprise $99/month`,
+    `- [Pricing](${absoluteUrl("/#pricing")}): invoicing is free; a recovery pack for a late client (MSMED Act interest, demand notice, MSME ODR filing pack) and Pro (₹399/month) are coming soon, with a waitlist`,
     `- [Create a free account](${absoluteUrl("/signup")}): sign up to create invoices`,
     "",
     "## Guides",
